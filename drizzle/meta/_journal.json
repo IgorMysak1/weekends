@@ -8,6 +8,13 @@
       "when": 1795970312858,
       "tag": "0000_users",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795971382048,
+      "tag": "0001_food-profiles",
+      "breakpoints": true
     }
   ]
 }
