@@ -1,5 +1,6 @@
-import type { BotFullInfo, Update } from "grammy/types";
+import type { BotFullInfo, Update, User as TelegramUser } from "grammy/types";
 import { createBot } from "../src/bot.js";
+import { testDatabase } from "./database.js";
 
 type ApiCall = { method: string; payload: Record<string, unknown> };
 
@@ -12,7 +13,7 @@ const botInfo = {
 
 export function createTestBot() {
   const calls: ApiCall[] = [];
-  const bot = createBot({ token: "test-token", botInfo });
+  const bot = createBot({ token: "test-token", database: testDatabase(), botInfo });
 
   bot.api.config.use(async (_previous, method, payload) => {
     calls.push({ method, payload: payload as Record<string, unknown> });
@@ -41,7 +42,11 @@ function fakeResult(method: string, payload: unknown): unknown {
 }
 
 let nextMessageId = 1;
-export function textUpdate(text: string, from = { id: 42, first_name: "Ann" }) {
+type Sender = Omit<TelegramUser, "is_bot">;
+
+export const ann: Sender = { id: 42, first_name: "Ann" };
+
+export function textUpdate(text: string, from: Sender = ann) {
   return {
     message: {
       message_id: nextMessageId++,
@@ -49,6 +54,51 @@ export function textUpdate(text: string, from = { id: 42, first_name: "Ann" }) {
       chat: { id: from.id, type: "private" as const, first_name: from.first_name },
       from: { ...from, is_bot: false },
       text,
+    },
+  };
+}
+
+export function commandUpdate(command: string, from: Sender = ann) {
+  const update = textUpdate(`/${command}`, from);
+  return {
+    message: {
+      ...update.message,
+      entities: [{ type: "bot_command" as const, offset: 0, length: command.length + 1 }],
+    },
+  };
+}
+
+export function sentTexts(bot: ReturnType<typeof createTestBot>) {
+  return bot.calls.filter((call) => call.method === "sendMessage").map((call) => call.payload.text);
+}
+
+function messageWithoutText(from: Sender) {
+  const { text: _text, ...message } = textUpdate("", from).message;
+  return message;
+}
+
+export function photoUpdate(from: Sender = ann) {
+  return {
+    message: {
+      ...messageWithoutText(from),
+      photo: [{ file_id: "photo-file", file_unique_id: "photo-unique", width: 800, height: 600 }],
+    },
+  };
+}
+
+export function stickerUpdate(from: Sender = ann) {
+  return {
+    message: {
+      ...messageWithoutText(from),
+      sticker: {
+        file_id: "sticker-file",
+        file_unique_id: "sticker-unique",
+        type: "regular" as const,
+        width: 512,
+        height: 512,
+        is_animated: false,
+        is_video: false,
+      },
     },
   };
 }

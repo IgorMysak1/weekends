@@ -9,7 +9,7 @@ const database = connectDatabase(config.databaseUrl);
 await runMigrations(database);
 console.log("Database connected, migrations applied");
 
-const bot = createBot({ token: config.botToken });
+const bot = createBot({ token: config.botToken, database });
 bot.catch((error) =>
   console.error("Error while handling update", error.ctx.update.update_id, error.error),
 );

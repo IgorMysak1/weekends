@@ -32,7 +32,7 @@ npm install
 npm run dev        # migrates the DB, then long-polls with the dev bot (restarts on file changes)
 ```
 
-Send any text to `@weekends_planner_dev_bot` and it replies "hello".
+Send `/start` to `@weekends_planner_dev_bot` and it greets you (in Ukrainian if your Telegram app is set to Ukrainian, otherwise in English).
 
 When starting in polling mode, the app deletes any webhook set on that bot. Don't run polling with the prod token.
 
@@ -67,8 +67,8 @@ Lint rules beyond oxlint's defaults (`.oxlintrc.json`):
 
 ## Database changes
 
-1. Define tables in `src/database/schema.ts` (create it with the first table) and pass the schema to `drizzle()` in `src/database/client.ts`.
-2. `npm run database:generate` writes a SQL migration to `drizzle/`. Commit it.
+1. Define tables in `src/database/schema.ts`.
+2. `npm run database:generate -- --name <what-changed>` writes a SQL migration to `drizzle/`. Commit it.
 3. Migrations run automatically when the app starts, both locally and on every Railway deploy. `npm run database:migrate` runs them by hand.
 
 ## Deploy (Railway)

@@ -1,9 +1,12 @@
 import { createServer, type Server } from "node:http";
-import { type Bot, webhookCallback } from "grammy";
+import { type Bot, type Context, webhookCallback } from "grammy";
 
 export const WEBHOOK_PATH = "/telegram/webhook";
 
-export function createWebhookServer(bot: Bot, secretToken: string): Server {
+export function createWebhookServer<CustomContext extends Context>(
+  bot: Bot<CustomContext>,
+  secretToken: string,
+): Server {
   const handleUpdate = webhookCallback(bot, "http", { secretToken });
   return createServer((request, response) => {
     if (request.method === "POST" && request.url === WEBHOOK_PATH) {
