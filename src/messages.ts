@@ -1,10 +1,22 @@
-import type { Adventurousness, Diet, FoodProfile, SpiceLevel } from "./food-profile.js";
+import type {
+  Adventurousness,
+  Diet,
+  FoodProfile,
+  RequiredField,
+  SpiceLevel,
+} from "./food-profile.js";
 
 type FoodProfileFieldLabel = Exclude<keyof FoodProfile, "dietNote">;
 
 type Translation = {
   greeting: (firstName: string) => string;
   unsupportedMessageHint: string;
+  somethingWentWrong: string;
+  onboarding: {
+    questions: Record<RequiredField, string>;
+    done: string;
+    askForMenu: string;
+  };
   foodProfile: {
     heading: string;
     incompleteHeading: string;
@@ -28,6 +40,22 @@ const english: Translation = {
     ].join("\n\n"),
   unsupportedMessageHint:
     "Sorry, I can't read that. Send me a text message, or a menu as a link, photos or a PDF.",
+  somethingWentWrong: "Sorry, something went wrong on my side. Please try again.",
+  onboarding: {
+    questions: {
+      diet: "What do you eat? Pick one, or tell me in your own words.",
+      allergies: "Do you have any food allergies? Say none if you don't.",
+      avoid:
+        "Are there foods you avoid, like intolerances, religious reasons or simple dislikes? Say none if there aren't.",
+      favoriteFoods: "What are your favourite dishes, foods or cuisines?",
+      spiceLevel: "How spicy do you like your food?",
+      drinks: "Do you drink alcohol? And what do you like to drink?",
+      adventurousness: "How adventurous are you with food?",
+    },
+    done: "Thanks, your Food Profile is complete! Now send me a restaurant menu (a link, photos, pasted text or a PDF) and I'll tell you what to order.",
+    askForMenu:
+      "Your Food Profile is ready. Send me a restaurant menu (a link, photos, pasted text or a PDF) and I'll tell you what to order.",
+  },
   foodProfile: {
     heading: "Your Food Profile:",
     incompleteHeading: "Your Food Profile isn't complete yet. Still missing:",
@@ -71,6 +99,22 @@ const ukrainian: Translation = {
     ].join("\n\n"),
   unsupportedMessageHint:
     "Вибач, я не можу це прочитати. Надішли мені текстове повідомлення або меню: посилання, фото чи PDF.",
+  somethingWentWrong: "Вибач, у мене щось пішло не так. Спробуй ще раз.",
+  onboarding: {
+    questions: {
+      diet: "Як ти харчуєшся? Обери варіант або напиши своїми словами.",
+      allergies: "Чи маєш харчові алергії? Напиши «немає», якщо ні.",
+      avoid:
+        "Чи є продукти, яких ти уникаєш: через непереносимість, релігію чи просто не любиш? Напиши «немає», якщо таких нема.",
+      favoriteFoods: "Які твої улюблені страви, продукти чи кухні?",
+      spiceLevel: "Наскільки гостру їжу ти любиш?",
+      drinks: "Чи п'єш ти алкоголь? І що любиш пити?",
+      adventurousness: "Наскільки сміливо ти пробуєш нові страви?",
+    },
+    done: "Дякую, твій харчовий профіль заповнено! Тепер надішли мені меню ресторану (посилання, фото, текст або PDF), і я підкажу, що замовити.",
+    askForMenu:
+      "Твій харчовий профіль готовий. Надішли мені меню ресторану (посилання, фото, текст або PDF), і я підкажу, що замовити.",
+  },
   foodProfile: {
     heading: "Твій харчовий профіль:",
     incompleteHeading: "Твій харчовий профіль ще не заповнений. Бракує:",

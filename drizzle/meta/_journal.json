@@ -15,6 +15,13 @@
       "when": 1795971382048,
       "tag": "0001_food-profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795972238360,
+      "tag": "0002_onboarding-messages",
+      "breakpoints": true
     }
   ]
 }

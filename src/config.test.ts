@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "./config.js";
 
-const pollingEnvironment = { BOT_TOKEN: "123:abc", DATABASE_URL: "postgres://localhost/weekends" };
+const pollingEnvironment = {
+  BOT_TOKEN: "123:abc",
+  DATABASE_URL: "postgres://localhost/weekends",
+  ANTHROPIC_API_KEY: "anthropic-key",
+};
 const webhookEnvironment = {
   ...pollingEnvironment,
   UPDATE_MODE: "webhook",
@@ -15,6 +19,7 @@ describe("loadConfig", () => {
       mode: "polling",
       botToken: "123:abc",
       databaseUrl: "postgres://localhost/weekends",
+      anthropicApiKey: "anthropic-key",
     });
   });
 
@@ -23,6 +28,7 @@ describe("loadConfig", () => {
       mode: "webhook",
       botToken: "123:abc",
       databaseUrl: "postgres://localhost/weekends",
+      anthropicApiKey: "anthropic-key",
       webhookSecret: "a_Secret-123",
       publicUrl: "https://weekends.up.railway.app",
       port: 8080,
@@ -41,7 +47,7 @@ describe("loadConfig", () => {
     });
   });
 
-  it.each(["BOT_TOKEN", "DATABASE_URL"])("requires %s", (name) => {
+  it.each(["BOT_TOKEN", "DATABASE_URL", "ANTHROPIC_API_KEY"])("requires %s", (name) => {
     expect(() => loadConfig({ ...pollingEnvironment, [name]: undefined })).toThrow(name);
   });
 

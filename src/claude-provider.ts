@@ -1,0 +1,122 @@
+import Anthropic from "@anthropic-ai/sdk";
+import type {
+  BetaContentBlockParam,
+  BetaMessage,
+  BetaMessageParam,
+  BetaToolUnion,
+  MessageCreateParamsNonStreaming,
+} from "@anthropic-ai/sdk/resources/beta/messages/messages";
+import type { AiContent, AiMessage, AiProvider, AiRequest, AiResponse } from "./ai-provider.js";
+
+const MODEL = "claude-sonnet-5-5";
+const MAX_TOKENS = 16_000;
+
+export function createClaudeProvider(apiKey: string): AiProvider {
+  const client = new Anthropic({ apiKey });
+  return {
+    async respond(request) {
+      const message = await client.beta.messages.create(toClaudeRequest(request));
+      if (message.stop_reason === "refusal") {
+        throw new Error(
+          `Claude declined the request (${message.stop_details?.category ?? "no category"})`,
+        );
+      }
+      return fromClaudeMessage(message);
+    },
+  };
+}
+
+export function toClaudeRequest(request: AiRequest): MessageCreateParamsNonStreaming {
+  const tools: BetaToolUnion[] = request.tools.map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    input_schema: tool.inputSchema,
+  }));
+  if (request.messages.some(hasUrl)) {
+    tools.push({ type: "web_fetch_20260209", name: "web_fetch", max_uses: 3 });
+  }
+  return {
+    model: MODEL,
+    max_tokens: MAX_TOKENS,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    thinking: { type: "between_tools" },
+    output_config: { effort: "low" },
+    system: request.system,
+    messages: request.messages.map(toClaudeMessage),
+    tools,
+  };
+}
+
+export function fromClaudeMessage(message: Pick<BetaMessage, "content">): AiResponse {
+  const texts: string[] = [];
+  const toolCalls: AiResponse["toolCalls"] = [];
+  for (const block of message.content) {
+    if (block.type === "text") texts.push(block.text);
+    else if (block.type === "tool_use") {
+      toolCalls.push({ id: block.id, name: block.name, input: block.input });
+    }
+  }
+  return {
+    text: texts.join("\n\n").trim(),
+    toolCalls,
+    replay: [{ type: "provider_blocks", blocks: message.content }],
+  };
+}
+
+function toClaudeMessage(message: AiMessage): BetaMessageParam {
+  return {
+    role: message.role,
+    content:
+      typeof message.content === "string"
+        ? message.content
+        : message.content.flatMap(toClaudeContent),
+  };
+}
+
+function toClaudeContent(content: AiContent): BetaContentBlockParam[] {
+  if (content.type === "provider_blocks") return content.blocks as BetaContentBlockParam[];
+  return [toClaudeBlock(content)];
+}
+
+function toClaudeBlock(
+  content: Exclude<AiContent, { type: "provider_blocks" }>,
+): BetaContentBlockParam {
+  switch (content.type) {
+    case "text": {
+      return { type: "text", text: content.text };
+    }
+    case "image": {
+      return {
+        type: "image",
+        source: { type: "base64", media_type: content.mediaType, data: content.data },
+      };
+    }
+    case "document": {
+      return {
+        type: "document",
+        source: { type: "base64", media_type: content.mediaType, data: content.data },
+      };
+    }
+    case "url": {
+      return { type: "text", text: content.url };
+    }
+    case "tool_call": {
+      return { type: "tool_use", id: content.id, name: content.name, input: content.input };
+    }
+    case "tool_result": {
+      return {
+        type: "tool_result",
+        tool_use_id: content.toolCallId,
+        content: content.content,
+        is_error: content.isError ?? false,
+      };
+    }
+  }
+}
+
+function hasUrl(message: AiMessage): boolean {
+  return (
+    typeof message.content !== "string" && message.content.some((content) => content.type === "url")
+  );
+}

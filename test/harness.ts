@@ -1,6 +1,8 @@
 import type { BotFullInfo, Update, User as TelegramUser } from "grammy/types";
+import type { AiProvider } from "../src/ai-provider.js";
 import { createBot } from "../src/bot.js";
 import { testDatabase } from "./database.js";
+import { scriptedAi } from "./fake-ai.js";
 
 type ApiCall = { method: string; payload: Record<string, unknown> };
 
@@ -11,9 +13,9 @@ const botInfo = {
   username: "weekends_test_bot",
 } as BotFullInfo;
 
-export function createTestBot() {
+export function createTestBot({ ai = scriptedAi() }: { ai?: AiProvider } = {}) {
   const calls: ApiCall[] = [];
-  const bot = createBot({ token: "test-token", database: testDatabase(), botInfo });
+  const bot = createBot({ token: "test-token", database: testDatabase(), botInfo, ai });
 
   bot.api.config.use(async (_previous, method, payload) => {
     calls.push({ method, payload: payload as Record<string, unknown> });
@@ -98,6 +100,22 @@ export function stickerUpdate(from: Sender = ann) {
         height: 512,
         is_animated: false,
         is_video: false,
+      },
+    },
+  };
+}
+
+export function buttonTapUpdate(data: string, from: Sender = ann) {
+  return {
+    callback_query: {
+      id: `callback-${nextMessageId}`,
+      from: { ...from, is_bot: false },
+      chat_instance: "chat-instance",
+      data,
+      message: {
+        ...messageWithoutText(from),
+        text: "question",
+        from: { id: 1, is_bot: true, first_name: "Weekends Test" },
       },
     },
   };

@@ -7,7 +7,7 @@ describe("/start", () => {
 
     await bot.sendUpdate(commandUpdate("start", { ...ann, language_code: "en" }));
 
-    expect(sentTexts(bot)).toEqual([expect.stringMatching(/^Hi, Ann!.*menu/s)]);
+    expect(sentTexts(bot)[0]).toMatch(/^Hi, Ann!.*menu/s);
   });
 
   it("greets a User whose Telegram language is Ukrainian in Ukrainian", async () => {
@@ -15,7 +15,7 @@ describe("/start", () => {
 
     await bot.sendUpdate(commandUpdate("start", { ...ann, language_code: "uk" }));
 
-    expect(sentTexts(bot)).toEqual([expect.stringMatching(/^Привіт, Ann!.*меню/s)]);
+    expect(sentTexts(bot)[0]).toMatch(/^Привіт, Ann!.*меню/s);
   });
 
   it.each([
@@ -26,6 +26,6 @@ describe("/start", () => {
 
     await bot.sendUpdate(commandUpdate("start", { ...ann, language_code: languageCode }));
 
-    expect(sentTexts(bot)).toEqual([expect.stringMatching(/^Hi, Ann!/)]);
+    expect(sentTexts(bot)[0]).toMatch(/^Hi, Ann!/);
   });
 });

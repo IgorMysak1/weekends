@@ -49,6 +49,10 @@ export function missingFields(profile: FoodProfile): RequiredField[] {
   return REQUIRED_FIELDS.filter((field) => !isAnswered(profile, field));
 }
 
+export function isComplete(profile: FoodProfile): boolean {
+  return missingFields(profile).length === 0;
+}
+
 function isAnswered(profile: FoodProfile, field: RequiredField): boolean {
   if (field === "favoriteFoods") return (profile.favoriteFoods?.length ?? 0) > 0;
   return profile[field] !== null;

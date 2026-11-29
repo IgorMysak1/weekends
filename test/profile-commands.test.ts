@@ -7,7 +7,8 @@ import {
 import { EMPTY_FOOD_PROFILE } from "../src/food-profile.js";
 import { findOrCreateUser } from "../src/users.js";
 import { testDatabase } from "./database.js";
-import { ann, commandUpdate, createTestBot, sentTexts } from "./harness.js";
+import { says, scriptedAi } from "./fake-ai.js";
+import { ann, commandUpdate, createTestBot, sentTexts, textUpdate } from "./harness.js";
 
 const englishAnn = { ...ann, language_code: "en" };
 
@@ -127,7 +128,23 @@ describe("/reset", () => {
     expect(await findFoodProfile(testDatabase(), userId)).toEqual(EMPTY_FOOD_PROFILE);
     expect(sentTexts(bot)).toEqual([
       expect.stringMatching(/^Your Food Profile is cleared/),
+      "What do you eat? Pick one, or tell me in your own words.",
       expect.stringMatching(/^Your Food Profile isn't complete yet.*• Diet/s),
+    ]);
+  });
+
+  it("forgets the earlier Onboarding conversation", async () => {
+    const ai = scriptedAi(says("Any allergies?"), says("What do you eat?"));
+    const bot = createTestBot({ ai });
+
+    await bot.sendUpdate(textUpdate("I'm vegan", englishAnn));
+    await bot.sendUpdate(commandUpdate("reset", englishAnn));
+    await bot.sendUpdate(textUpdate("hello", englishAnn));
+
+    expect(ai.requests[1]?.messages).toEqual([
+      { role: "user", content: "/reset" },
+      { role: "assistant", content: "What do you eat? Pick one, or tell me in your own words." },
+      { role: "user", content: "hello" },
     ]);
   });
 });

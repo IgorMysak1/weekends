@@ -19,6 +19,7 @@
     "database:migrate": "tsx --env-file-if-exists=.env src/database/run-migrations.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "drizzle-orm": "^0.45.4",
     "grammy": "^1.48.0",
     "postgres": "^4.1.1"

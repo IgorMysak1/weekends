@@ -11,6 +11,7 @@ Copy `.env.example` to `.env` and fill it in. `.env` is git-ignored, so real sec
 | Variable            | Where        | Description                                                                                  |
 | ------------------- | ------------ | -------------------------------------------------------------------------------------------- |
 | `BOT_TOKEN`         | local + prod | Token from @BotFather. Locally `@weekends_planner_dev_bot`, in prod `@weekends_planner_bot`. |
+| `ANTHROPIC_API_KEY` | local + prod | Claude API key from console.anthropic.com. Onboarding talks to Claude Sonnet 5.5.            |
 | `UPDATE_MODE`       | local + prod | `polling` (local, default) or `webhook` (prod).                                              |
 | `DATABASE_URL`      | local + prod | Postgres connection string. On Railway, reference the Postgres service's variable.           |
 | `WEBHOOK_SECRET`    | prod         | Random string (`A-Z a-z 0-9 _ -`). Requests without it get `401`.                            |
@@ -32,7 +33,7 @@ npm install
 npm run dev        # migrates the DB, then long-polls with the dev bot (restarts on file changes)
 ```
 
-Send `/start` to `@weekends_planner_dev_bot` and it greets you (in Ukrainian if your Telegram app is set to Ukrainian, otherwise in English). `/profile` shows your Food Profile (or what's still missing from it) and `/reset` clears it.
+Send `/start` to `@weekends_planner_dev_bot` and it greets you (in Ukrainian if your Telegram app is set to Ukrainian, otherwise in English), then starts Onboarding: a chat with Claude that fills your Food Profile, with buttons for diet, spice level and adventurousness. `/profile` shows your Food Profile (or what's still missing from it) and `/reset` clears it and starts Onboarding again.
 
 When starting in polling mode, the app deletes any webhook set on that bot. Don't run polling with the prod token.
 
@@ -41,13 +42,13 @@ When starting in polling mode, the app deletes any webhook set on that bot. Don'
 ```sh
 npm test                           # unit + integration (integration needs TEST_DATABASE_URL)
 npx vitest run --project unit      # unit tests only, no database needed
-npx vitest run test/bot.test.ts    # a single file
+npx vitest run test/onboarding.test.ts   # a single file
 ```
 
 There are two kinds of tests:
 
 - **Unit** tests (`src/**/*.test.ts`) sit next to the code and cover small pieces such as config parsing and the webhook server's secret check. They need no database.
-- **Integration** tests (`test/`) go through one seam (`test/harness.ts`): a Telegram update goes into the real bot, and every outgoing Bot API call is captured by a grammY API transformer instead of reaching Telegram. They use a real Postgres. Migrations run once before the suite, and every table is truncated before each test.
+- **Integration** tests (`test/`) go through one seam (`test/harness.ts`): a Telegram update goes into the real bot, and every outgoing Bot API call is captured by a grammY API transformer instead of reaching Telegram. They use a real Postgres. The AI is replaced by a scripted fake (`test/fake-ai.ts`) passed to `createTestBot({ ai })`, so no test calls Claude. Migrations run once before the suite, and every table is truncated before each test.
 
 ## Code quality
 
@@ -82,6 +83,7 @@ One-time setup:
 3. Under the service's **Settings → Networking**, click **Generate Domain**. That domain is your `PUBLIC_URL`.
 4. In the service's **Variables**, set:
    - `BOT_TOKEN`: the **prod** bot token (`@weekends_planner_bot`)
+   - `ANTHROPIC_API_KEY`: a Claude API key
    - `UPDATE_MODE` = `webhook`
    - `WEBHOOK_SECRET`: e.g. the output of `openssl rand -hex 32`
    - `PUBLIC_URL` = `https://<the generated domain>`
