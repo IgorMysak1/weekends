@@ -1,0 +1,89 @@
+# Weekends
+
+A Telegram bot that helps people plan their free time. See [GLOSSARY.md](GLOSSARY.md) for the domain language.
+
+Stack: TypeScript, Node 22+, [grammY](https://grammy.dev), Postgres with [Drizzle](https://orm.drizzle.team), deployed on [Railway](https://railway.com).
+
+## Environment variables
+
+Copy `.env.example` to `.env` and fill it in. `.env` is git-ignored, so real secrets never go in git.
+
+| Variable            | Where        | Description                                                                                  |
+| ------------------- | ------------ | -------------------------------------------------------------------------------------------- |
+| `BOT_TOKEN`         | local + prod | Token from @BotFather. Locally `@weekends_planner_dev_bot`, in prod `@weekends_planner_bot`. |
+| `UPDATE_MODE`       | local + prod | `polling` (local, default) or `webhook` (prod).                                              |
+| `DATABASE_URL`      | local + prod | Postgres connection string. On Railway, reference the Postgres service's variable.           |
+| `WEBHOOK_SECRET`    | prod         | Random string (`A-Z a-z 0-9 _ -`). Requests without it get `401`.                            |
+| `PUBLIC_URL`        | prod         | Public base URL of the service, e.g. `https://weekends-production.up.railway.app`.           |
+| `PORT`              | prod         | HTTP port. Railway sets it for you.                                                          |
+| `TEST_DATABASE_URL` | tests        | Database for `npm test`. **It is wiped between tests**, so never point it at real data.      |
+
+## Run locally
+
+You need Node 22+ and a Postgres. Either:
+
+- **Docker:** `docker compose up -d` starts Postgres on `localhost:5432` (user/password `postgres`) with the databases `weekends` and `weekends_test`. The URLs in `.env.example` match it.
+- **Homebrew:** `brew install postgresql@18 && brew services start postgresql@18`, then `createdb weekends && createdb weekends_test`, and use `postgres://<your-mac-user>@localhost:<port>/weekends` URLs.
+
+Then:
+
+```sh
+npm install
+npm run dev        # migrates the DB, then long-polls with the dev bot (restarts on file changes)
+```
+
+Send any text to `@weekends_planner_dev_bot` and it replies "hello".
+
+When starting in polling mode, the app deletes any webhook set on that bot. Don't run polling with the prod token.
+
+## Tests
+
+```sh
+npm test                           # unit + integration (integration needs TEST_DATABASE_URL)
+npx vitest run --project unit      # unit tests only, no database needed
+npx vitest run test/bot.test.ts    # a single file
+```
+
+There are two kinds of tests:
+
+- **Unit** tests (`src/**/*.test.ts`) sit next to the code and cover small pieces such as config parsing and the webhook server's secret check. They need no database.
+- **Integration** tests (`test/`) go through one seam (`test/harness.ts`): a Telegram update goes into the real bot, and every outgoing Bot API call is captured by a grammY API transformer instead of reaching Telegram. They use a real Postgres. Migrations run once before the suite, and every table is truncated before each test.
+
+## Code quality
+
+```sh
+npm run typecheck
+npm run lint            # oxlint
+npm run format          # oxfmt (Prettier-compatible); format:check only checks
+npm run check           # all three
+```
+
+A [husky](https://typicode.github.io/husky/) pre-commit hook runs `npm run check` and blocks the commit if anything fails. `npm install` sets the hook up.
+
+Lint rules beyond oxlint's defaults (`.oxlintrc.json`):
+
+- **No comments.** `lint/no-comments.js` rejects every comment, including lint-disable comments. Code and names should explain themselves.
+- **No abbreviations.** `unicorn/name-replacements` from `eslint-plugin-unicorn` (loaded as an oxlint JS plugin) rejects names like `db`, `ctx`, `req`, `res`, `env`, `err` and `e`. Use `database`, `context`, `request` and so on.
+
+## Database changes
+
+1. Define tables in `src/database/schema.ts` (create it with the first table) and pass the schema to `drizzle()` in `src/database/client.ts`.
+2. `npm run database:generate` writes a SQL migration to `drizzle/`. Commit it.
+3. Migrations run automatically when the app starts, both locally and on every Railway deploy. `npm run database:migrate` runs them by hand.
+
+## Deploy (Railway)
+
+Pushing to `master` deploys automatically. `railway.json` sets the build (`npm run build`), the start command (`npm start`) and a `/health` check. On start, the app runs migrations, starts the HTTP server and registers the webhook `PUBLIC_URL/telegram/webhook` with `WEBHOOK_SECRET` as Telegram's `secret_token`.
+
+One-time setup:
+
+1. On [railway.com](https://railway.com), go to **New Project → Deploy from GitHub repo** and pick `weekends`. Under the service's **Settings → Source**, make sure the branch is `master`.
+2. In the same project, go to **+ Create → Database → PostgreSQL**.
+3. Under the service's **Settings → Networking**, click **Generate Domain**. That domain is your `PUBLIC_URL`.
+4. In the service's **Variables**, set:
+   - `BOT_TOKEN`: the **prod** bot token (`@weekends_planner_bot`)
+   - `UPDATE_MODE` = `webhook`
+   - `WEBHOOK_SECRET`: e.g. the output of `openssl rand -hex 32`
+   - `PUBLIC_URL` = `https://<the generated domain>`
+   - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}`, a reference to the Postgres service
+5. Deploy. The logs should show `Database connected, migrations applied` and `Webhook registered at …`.

@@ -1,0 +1,34 @@
+import { createBot } from "./bot.js";
+import { loadConfig } from "./config.js";
+import { closeDatabase, connectDatabase } from "./database/client.js";
+import { runMigrations } from "./database/migrate.js";
+import { createWebhookServer, WEBHOOK_PATH } from "./webhook-server.js";
+
+const config = loadConfig();
+const database = connectDatabase(config.databaseUrl);
+await runMigrations(database);
+console.log("Database connected, migrations applied");
+
+const bot = createBot({ token: config.botToken });
+bot.catch((error) =>
+  console.error("Error while handling update", error.ctx.update.update_id, error.error),
+);
+
+if (config.mode === "polling") {
+  await bot.api.deleteWebhook();
+  process.once("SIGINT", () => void bot.stop());
+  process.once("SIGTERM", () => void bot.stop());
+  await bot.start({ onStart: (me) => console.log(`Long polling as @${me.username}`) });
+  await closeDatabase(database);
+} else {
+  const server = createWebhookServer(bot, config.webhookSecret);
+  server.listen(config.port, () => console.log(`Webhook server listening on :${config.port}`));
+
+  const webhookUrl = `${config.publicUrl}${WEBHOOK_PATH}`;
+  await bot.api.setWebhook(webhookUrl, { secret_token: config.webhookSecret });
+  console.log(`Webhook registered at ${webhookUrl}`);
+
+  const shutdown = () => server.close(() => void closeDatabase(database));
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
+}

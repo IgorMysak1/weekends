@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "node", "vitest"],
+  "jsPlugins": [
+    "./lint/no-comments.js",
+    {
+      "name": "unicorn-js",
+      "specifier": "eslint-plugin-unicorn"
+    }
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "rules": {
+    "weekends/no-comments": "error",
+    "unicorn-js/name-replacements": "error"
+  },
+  "ignorePatterns": ["dist", "drizzle", "node_modules", "tmp"]
+}

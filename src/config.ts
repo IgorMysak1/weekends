@@ -1,0 +1,40 @@
+export type Config =
+  | { mode: "polling"; botToken: string; databaseUrl: string }
+  | {
+      mode: "webhook";
+      botToken: string;
+      databaseUrl: string;
+      webhookSecret: string;
+      publicUrl: string;
+      port: number;
+    };
+
+export function loadConfig(environment: NodeJS.ProcessEnv = process.env): Config {
+  const botToken = requiredVariable(environment, "BOT_TOKEN");
+  const databaseUrl = requiredVariable(environment, "DATABASE_URL");
+  const mode = environment.UPDATE_MODE ?? "polling";
+
+  if (mode === "polling") return { mode, botToken, databaseUrl };
+  if (mode !== "webhook") {
+    throw new Error(`UPDATE_MODE must be "polling" or "webhook", got "${mode}"`);
+  }
+
+  const webhookSecret = requiredVariable(environment, "WEBHOOK_SECRET");
+  if (!/^[A-Za-z0-9_-]{1,256}$/.test(webhookSecret)) {
+    throw new Error("WEBHOOK_SECRET may only contain A-Z, a-z, 0-9, _ and - (1-256 characters)");
+  }
+  return {
+    mode,
+    botToken,
+    databaseUrl,
+    webhookSecret,
+    publicUrl: requiredVariable(environment, "PUBLIC_URL").replace(/\/+$/, ""),
+    port: Number(environment.PORT ?? 3000),
+  };
+}
+
+function requiredVariable(environment: NodeJS.ProcessEnv, name: string): string {
+  const value = environment[name];
+  if (!value) throw new Error(`Missing required environment variable ${name} (see .env.example)`);
+  return value;
+}
