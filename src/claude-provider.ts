@@ -4,7 +4,7 @@ import type {
   BetaMessage,
   BetaMessageParam,
   BetaToolUnion,
-  MessageCreateParamsNonStreaming,
+  BetaMessageStreamParams,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { AiContent, AiMessage, AiProvider, AiRequest, AiResponse } from "./ai-provider.js";
 
@@ -14,23 +14,33 @@ const MAX_TOKENS = 16_000;
 export function createClaudeProvider(apiKey: string): AiProvider {
   const client = new Anthropic({ apiKey });
   return {
-    async respond(request) {
-      const message = await client.beta.messages.create(toClaudeRequest(request));
+    async respond(request, onText) {
+      const stream = client.beta.messages.stream(toClaudeRequest(request));
+      let textSoFar = "";
+      stream.on("text", (textDelta) => {
+        textSoFar += textDelta;
+        onText?.(textSoFar);
+      });
+      const message = await stream.finalMessage();
       if (message.stop_reason === "refusal") {
         throw new Error(
           `Claude declined the request (${message.stop_details?.category ?? "no category"})`,
         );
+      }
+      if (message.stop_reason === "max_tokens") {
+        throw new Error("Claude's reply was cut off at the token limit");
       }
       return fromClaudeMessage(message);
     },
   };
 }
 
-export function toClaudeRequest(request: AiRequest): MessageCreateParamsNonStreaming {
+export function toClaudeRequest(request: AiRequest): BetaMessageStreamParams {
   const tools: BetaToolUnion[] = request.tools.map((tool) => ({
     name: tool.name,
     description: tool.description,
     input_schema: tool.inputSchema,
+    eager_input_streaming: true,
   }));
   if (request.messages.some(hasUrl)) {
     tools.push({ type: "web_fetch_20260209", name: "web_fetch", max_uses: 3 });

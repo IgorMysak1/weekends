@@ -2,16 +2,25 @@ import type { AiProvider, AiRequest, AiResponse, AiToolCall } from "../src/ai-pr
 
 export type ScriptedAi = AiProvider & { requests: AiRequest[] };
 
-export function scriptedAi(...script: (AiResponse | Error)[]): ScriptedAi {
+type ScriptedResponse = AiResponse & { chunks?: string[] };
+
+export function scriptedAi(...script: (ScriptedResponse | Error)[]): ScriptedAi {
   const requests: AiRequest[] = [];
   return {
     requests,
-    async respond(request) {
+    async respond(request, onText) {
       requests.push(structuredClone(request));
       const next = script.shift();
       if (!next) throw new Error("The scripted AI was called more times than expected");
       if (next instanceof Error) throw next;
-      return next;
+      const { chunks = [], ...response } = next;
+      let textSoFar = "";
+      for (const chunk of chunks) {
+        textSoFar += chunk;
+        onText?.(textSoFar);
+        await Promise.resolve();
+      }
+      return response;
     },
   };
 }
@@ -25,4 +34,8 @@ export function saveProfile(input: Record<string, unknown>, text = ""): AiRespon
 
 export function says(text: string): AiResponse {
   return { text, toolCalls: [] };
+}
+
+export function streams(...chunks: string[]): ScriptedResponse {
+  return { text: chunks.join(""), toolCalls: [], chunks };
 }

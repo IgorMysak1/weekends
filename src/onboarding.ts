@@ -1,4 +1,4 @@
-import type { AiContent, AiMessage, AiProvider } from "./ai-provider.js";
+import type { AiContent, AiMessage, AiProvider, OnText } from "./ai-provider.js";
 import type { Database } from "./database/client.js";
 import type { User } from "./database/schema.js";
 import { type FoodProfile, isComplete, missingFields } from "./food-profile.js";
@@ -44,6 +44,7 @@ export async function answerDuringOnboarding(
   ai: AiProvider,
   user: User,
   text: string,
+  onText?: OnText,
 ): Promise<OnboardingReply> {
   let profile = await findFoodProfile(database, user.id);
   const messages: AiMessage[] = [
@@ -53,11 +54,14 @@ export async function answerDuringOnboarding(
 
   let reply = "";
   for (let call = 0; call < MAX_AI_CALLS_PER_TURN; call++) {
-    const response = await ai.respond({
-      system: onboardingSystemPrompt(profile, user.languageCode),
-      messages,
-      tools: [SAVE_PROFILE_TOOL],
-    });
+    const response = await ai.respond(
+      {
+        system: onboardingSystemPrompt(profile, user.languageCode),
+        messages,
+        tools: [SAVE_PROFILE_TOOL],
+      },
+      onText,
+    );
     reply = response.text;
     if (response.toolCalls.length === 0) break;
 

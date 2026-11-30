@@ -15,7 +15,13 @@ const botInfo = {
 
 export function createTestBot({ ai = scriptedAi() }: { ai?: AiProvider } = {}) {
   const calls: ApiCall[] = [];
-  const bot = createBot({ token: "test-token", database: testDatabase(), botInfo, ai });
+  const bot = createBot({
+    token: "test-token",
+    database: testDatabase(),
+    botInfo,
+    ai,
+    draftUpdateIntervalMilliseconds: 0,
+  });
 
   bot.api.config.use(async (_previous, method, payload) => {
     calls.push({ method, payload: payload as Record<string, unknown> });

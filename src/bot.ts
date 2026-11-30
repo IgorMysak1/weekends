@@ -8,6 +8,7 @@ import { findFoodProfile } from "./food-profile-store.js";
 import { foodProfileText } from "./food-profile-text.js";
 import { messagesFor } from "./messages.js";
 import { answerDuringOnboarding, restartOnboarding, startOnboarding } from "./onboarding.js";
+import { startReplyDraft } from "./reply-draft.js";
 import { findOrCreateUser } from "./users.js";
 
 export type BotContext = Context & { user: User };
@@ -17,9 +18,18 @@ export type BotDependencies = {
   database: Database;
   botInfo?: BotFullInfo;
   ai: AiProvider;
+  draftUpdateIntervalMilliseconds?: number;
 };
 
-export function createBot({ token, database, botInfo, ai }: BotDependencies): Bot<BotContext> {
+const DEFAULT_DRAFT_UPDATE_INTERVAL_MILLISECONDS = 600;
+
+export function createBot({
+  token,
+  database,
+  botInfo,
+  ai,
+  draftUpdateIntervalMilliseconds = DEFAULT_DRAFT_UPDATE_INTERVAL_MILLISECONDS,
+}: BotDependencies): Bot<BotContext> {
   const bot = new Bot<BotContext>(token, { botInfo });
 
   bot.use(async (context, next) => {
@@ -49,12 +59,23 @@ export function createBot({ token, database, botInfo, ai }: BotDependencies): Bo
       await context.reply(messagesFor(context.user.languageCode).onboarding.askForMenu);
       return;
     }
-    const reply = await whileThinking(context, () =>
-      answerDuringOnboarding(database, ai, context.user, context.message.text),
+    const draft = startReplyDraft(
+      context.api,
+      context.chat.id,
+      context.message.message_id,
+      draftUpdateIntervalMilliseconds,
+    );
+    const reply = await answerDuringOnboarding(
+      database,
+      ai,
+      context.user,
+      context.message.text,
+      (textSoFar) => draft.update(textSoFar),
     ).catch((error: unknown) => {
       console.error("Onboarding turn failed", error);
       return { text: messagesFor(context.user.languageCode).somethingWentWrong };
     });
+    await draft.finish();
     await context.reply(reply.text);
   });
   bot
@@ -63,27 +84,4 @@ export function createBot({ token, database, botInfo, ai }: BotDependencies): Bo
       context.reply(messagesFor(context.user.languageCode).unsupportedMessageHint),
     );
   return bot;
-}
-
-const DRAFT_REFRESH_MILLISECONDS = 20_000;
-
-async function whileThinking<Result>(
-  context: BotContext,
-  work: () => Promise<Result>,
-): Promise<Result> {
-  const chatId = context.chat?.id;
-  const draftId = context.msgId;
-  const showThinking = async () => {
-    if (chatId === undefined || draftId === undefined) return;
-    await context.api.sendMessageDraft(chatId, draftId, "").catch((error: unknown) => {
-      console.error("Could not show the Thinking draft", error);
-    });
-  };
-  await showThinking();
-  const timer = setInterval(showThinking, DRAFT_REFRESH_MILLISECONDS);
-  try {
-    return await work();
-  } finally {
-    clearInterval(timer);
-  }
 }

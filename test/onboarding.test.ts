@@ -6,7 +6,7 @@ import {
 } from "../src/food-profile-store.js";
 import { findOrCreateUser } from "../src/users.js";
 import { testDatabase } from "./database.js";
-import { saveProfile, says, scriptedAi } from "./fake-ai.js";
+import { saveProfile, says, scriptedAi, streams } from "./fake-ai.js";
 import { ann, commandUpdate, createTestBot, sentTexts, textUpdate } from "./harness.js";
 
 const englishAnn = { ...ann, language_code: "en" };
@@ -225,5 +225,21 @@ describe("Onboarding", () => {
     );
     expect(ai.requests[0]?.system).toContain("list the choices in your question");
     expect(bot.calls.at(-1)?.payload.reply_markup).toBeUndefined();
+  });
+
+  it("streams the reply into the draft word by word, then sends the final message", async () => {
+    const bot = createTestBot({
+      ai: scriptedAi(streams("What ", "do you ", "eat?")),
+    });
+
+    await bot.sendUpdate(textUpdate("Hi!", englishAnn));
+
+    expect(bot.calls.map((call) => [call.method, call.payload.text])).toEqual([
+      ["sendMessageDraft", ""],
+      ["sendMessageDraft", "What "],
+      ["sendMessageDraft", "What do you "],
+      ["sendMessageDraft", "What do you eat?"],
+      ["sendMessage", "What do you eat?"],
+    ]);
   });
 });

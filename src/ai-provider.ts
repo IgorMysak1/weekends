@@ -29,6 +29,8 @@ export type AiResponse = {
   replay?: AiContent[];
 };
 
+export type OnText = (textSoFar: string) => void;
+
 export interface AiProvider {
-  respond(request: AiRequest): Promise<AiResponse>;
+  respond(request: AiRequest, onText?: OnText): Promise<AiResponse>;
 }
