@@ -135,9 +135,10 @@ async function runProfileTurn({
   for (let call = 0; call < MAX_AI_CALLS_PER_TURN; call++) {
     const response = await ai.respond(
       { system: systemPrompt(profile, clarificationPending), messages, tools: [SAVE_PROFILE_TOOL] },
-      (textSoFar) => onText?.(joinParagraphs([...paragraphs, textSoFar])),
+      (textSoFar) => onText?.(joinParagraphs([...paragraphs, withoutLeakedToolCalls(textSoFar)])),
     );
-    if (response.text) paragraphs.push(response.text);
+    const visibleText = withoutLeakedToolCalls(response.text).trim();
+    if (visibleText) paragraphs.push(visibleText);
     if (response.toolCalls.length === 0) break;
 
     messages.push({
@@ -170,6 +171,13 @@ async function runProfileTurn({
     messages.push({ role: "user", content: results });
   }
   return { profile, clarificationPending, text: joinParagraphs(paragraphs) };
+}
+
+function withoutLeakedToolCalls(text: string): string {
+  return text
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith(SAVE_PROFILE_TOOL.name))
+    .join("\n");
 }
 
 function joinParagraphs(paragraphs: string[]): string {

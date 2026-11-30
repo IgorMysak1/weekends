@@ -22,6 +22,8 @@ describe("toClaudeRequest", () => {
 
     expect(toClaudeRequest(request)).toMatchObject({
       model: "claude-sonnet-5-5",
+      thinking: { type: "adaptive" },
+      output_config: { effort: "low" },
       system: "Be brief.",
       messages: [
         { role: "user", content: "Hi" },

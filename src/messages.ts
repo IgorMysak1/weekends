@@ -94,8 +94,7 @@ const english: Translation = {
         "How adventurous are you: stick to favourites, a balance of familiar and new, or surprise me?",
       drinks: "Do you drink alcohol? What do you like to drink?",
     },
-    optionalExtras:
-      "<i>If you like, also tell me your usual budget or anything else I should know.</i>",
+    optionalExtras: "<i>If you like, also tell me anything else I should know.</i>",
     answerTogetherHint:
       '<i>You can answer everything in one message, e.g. "I eat everything, allergic to nuts, don\'t like mushrooms".</i>',
     summaryHeading: "✅ <b>Your Food Profile is ready!</b>",
@@ -175,8 +174,7 @@ const ukrainian: Translation = {
         "Наскільки сміливо ти пробуєш нове: лише улюблене, баланс знайомого й нового чи «здивуй мене»?",
       drinks: "Чи п'єш ти алкоголь? Що любиш пити?",
     },
-    optionalExtras:
-      "<i>За бажанням розкажи також про звичний бюджет або будь-що інше, що мені варто знати.</i>",
+    optionalExtras: "<i>За бажанням розкажи також будь-що інше, що мені варто знати.</i>",
     answerTogetherHint:
       "<i>Можна відповісти на все одним повідомленням, наприклад: «Їм усе, алергія на горіхи, не люблю гриби».</i>",
     summaryHeading: "✅ <b>Твій харчовий профіль готовий!</b>",

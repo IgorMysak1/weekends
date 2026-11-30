@@ -50,7 +50,7 @@ export function toClaudeRequest(request: AiRequest): BetaMessageStreamParams {
     max_tokens: MAX_TOKENS,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    thinking: { type: "between_tools" },
+    thinking: { type: "adaptive" },
     output_config: { effort: "low" },
     system: request.system,
     messages: request.messages.map(toClaudeMessage),

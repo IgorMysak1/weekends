@@ -395,6 +395,21 @@ describe("After Onboarding", () => {
     expect(sentTexts(bot)).toEqual(["✏️ Updated: <b>diet</b> → vegetarian"]);
   });
 
+  it("never shows the User a tool call the AI wrote as text", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const ai = scriptedAi(
+      saveProfile({ favoriteFoods: ["pad thai", "kebab"] }),
+      says(
+        `save_profile favoriteFoods='["pad thai", "kebab"]'>\n\n✏️ <b>Favourites:</b> pad thai, kebab`,
+      ),
+    );
+    const bot = createTestBot({ ai });
+
+    await bot.sendUpdate(textUpdate("I forgot: I love kebab", englishAnn));
+
+    expect(sentTexts(bot)).toEqual(["✏️ <b>Favourites:</b> pad thai, kebab"]);
+  });
+
   it("asks for a Menu when the AI has nothing to say", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const bot = createTestBot({ ai: scriptedAi(says("")) });
