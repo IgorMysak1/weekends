@@ -61,8 +61,16 @@ export const DESCRIBE_MENU_TOOL: AiTool = {
         items: {
           type: "object",
           additionalProperties: false,
-          properties: { id: { type: "string" }, part: partSchema },
-          required: ["id", "part"],
+          properties: {
+            id: { type: "string" },
+            name: {
+              type: "string",
+              description:
+                "The category's name in the User's language, short and clear on its own (e.g. a build-your-own step: \"Sandwich, step 2: bread\").",
+            },
+            part: partSchema,
+          },
+          required: ["id", "name", "part"],
         },
       },
     },
@@ -84,7 +92,11 @@ export const READ_MENU_TOOL: AiTool = {
           type: "object",
           additionalProperties: false,
           properties: {
-            name: { type: "string", description: "The category as the menu names it." },
+            name: {
+              type: "string",
+              description:
+                "The category's name in the User's language, short and clear on its own (e.g. a build-your-own step: \"Sandwich, step 2: bread\").",
+            },
             part: partSchema,
             items: {
               type: "array",
@@ -100,7 +112,7 @@ export const READ_MENU_TOOL: AiTool = {
                   details: {
                     type: "string",
                     description:
-                      "Ingredients, description, size or weight, as written on the menu. Leave out if there are none.",
+                      "Ingredients, description, size or weight, in the User's language. Leave out if there are none.",
                   },
                 },
                 required: ["name"],
@@ -212,12 +224,15 @@ async function describeSiteMenu(
   const divisor = input.priceDivisor === 100 ? 100 : 1;
   const currency = text(input.currencyLabel) ?? site.currency ?? "";
   const parts = new Map<string, MenuPart>();
+  const names = new Map<string, string>();
   if (Array.isArray(input.categories)) {
     for (const entry of input.categories) {
       if (!isRecord(entry)) continue;
       const id = text(entry.id);
       const part = asPart(entry.part);
+      const name = text(entry.name);
       if (id && part) parts.set(id, part);
+      if (id && name) names.set(id, name);
     }
   }
   return {
@@ -227,7 +242,7 @@ async function describeSiteMenu(
         name: dish.name,
         price: formatPrice(dish.price, divisor, currency),
         ...(dish.details.length > 0 ? { details: dish.details.join(" · ") } : {}),
-        category: dish.category ?? dish.tab ?? site.title,
+        category: names.get(category.id) ?? dish.category ?? dish.tab ?? site.title,
         part: parts.get(category.id) ?? "food",
       })),
     ),
@@ -294,7 +309,8 @@ function readingSystemPrompt(languageCode: string | null): string {
   return [
     "You read restaurant menus for Weekends, a Telegram bot that helps people decide what to order.",
     "Always answer by calling one of the tools you are given, never with plain text.",
-    `Write the place's kind and cuisine in ${language}. Keep dish names, prices and details exactly as the menu writes them.`,
+    `Keep item names and prices exactly as the menu writes them. Write everything else (the place's kind and cuisine, category names, item details) in ${language}.`,
+    "Skip entries that aren't items, like a heading repeated as an item.",
     "Include every item: don't skip, merge or summarise items.",
   ].join("\n");
 }

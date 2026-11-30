@@ -42,6 +42,7 @@ type Translation = {
     parts: Record<ShownMenuPart, string>;
     itemCount: (count: number) => string;
     nothingInPart: string;
+    moreItems: (count: number) => string;
     couldNotRead: (names: string) => string;
     overviewHint: string;
     recommendButtons: Record<ShownMenuPart, string>;
@@ -137,6 +138,7 @@ const english: Translation = {
     parts: { food: "🍽 Food", drinks: "🍹 Drinks", sweets: "🍰 Sweets" },
     itemCount: (count) => (count === 1 ? "1 item" : `${count} items`),
     nothingInPart: "Nothing in this part of the menu.",
+    moreItems: (count) => `…and ${count} more`,
     couldNotRead: (names) => `⚠️ I couldn't open these parts of the menu: ${names}.`,
     overviewHint: "<i>Tap a button for my picks, or just tell me what you're in the mood for.</i>",
     recommendButtons: {
@@ -244,6 +246,7 @@ const ukrainian: Translation = {
     parts: { food: "🍽 Їжа", drinks: "🍹 Напої", sweets: "🍰 Солодке" },
     itemCount: (count) => `позицій: ${count}`,
     nothingInPart: "У цій частині меню нічого немає.",
+    moreItems: (count) => `…і ще ${count}`,
     couldNotRead: (names) => `⚠️ Я не зміг відкрити ці частини меню: ${names}.`,
     overviewHint:
       "<i>Натисни кнопку, щоб отримати мої поради, або просто напиши, чого тобі хочеться.</i>",

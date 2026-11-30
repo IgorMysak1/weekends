@@ -64,11 +64,17 @@ const overviewHint =
 
 const oasisFoodOverview = [
   "📍 You're at <b>Oasis Prague</b>",
-  "restaurant · Middle Eastern",
+  "Restaurant · Middle Eastern",
   "",
   "<b>🍽 Food</b> · 5 items",
-  "<blockquote expandable><b>Shawarma</b> (4): Original Shawarma (190 CZK), Shawarma with Fries (230 CZK), Shawarma Menu (260 CZK), …",
-  "<b>Grill</b> (1): Shish Taouk Plate (290 CZK)</blockquote>",
+  "<blockquote expandable><b>Shawarma</b> · 4",
+  "• Original Shawarma · 190 CZK",
+  "• Shawarma with Fries · 230 CZK",
+  "• Shawarma Menu · 260 CZK",
+  "  …and 1 more",
+  "",
+  "<b>Grill</b> · 1",
+  "• Shish Taouk Plate · 290 CZK</blockquote>",
   "",
   overviewHint,
 ].join("\n");
@@ -126,7 +132,8 @@ describe("Menu → overview", () => {
     expect(sentTexts(bot).at(-1)).toBe(
       [
         "<b>🍹 Drinks</b> · 1 item",
-        "<blockquote expandable><b>Drinks</b> (1): Ayran (60 CZK)</blockquote>",
+        "<blockquote expandable><b>Drinks</b> · 1",
+        "• Ayran · 60 CZK</blockquote>",
         "",
         overviewHint,
       ].join("\n"),
@@ -180,8 +187,8 @@ describe("Menu → overview", () => {
         priceDivisor: 100,
         currencyLabel: "฿",
         categories: [
-          { id: "c1", part: "food" },
-          { id: "c2", part: "drinks" },
+          { id: "c1", name: "Mains", part: "food" },
+          { id: "c2", name: "Tea", part: "drinks" },
         ],
       }),
     );
@@ -218,12 +225,13 @@ describe("Menu → overview", () => {
     expect(sentTexts(bot)).toEqual([
       [
         "📍 You're at <b>Thai Corner</b>",
-        "restaurant · Thai",
+        "Restaurant · Thai",
         "",
         "⚠️ I couldn't open these parts of the menu: WINE.",
         "",
         "<b>🍽 Food</b> · 1 item",
-        "<blockquote expandable><b>MAINS</b> (1): Pad thai (120 ฿)</blockquote>",
+        "<blockquote expandable><b>Mains</b> · 1",
+        "• Pad thai · 120 ฿</blockquote>",
         "",
         overviewHint,
       ].join("\n"),
