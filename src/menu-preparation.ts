@@ -1,11 +1,11 @@
 import type { AiProvider, AiTool } from "./ai-provider.js";
+import { isRecord, shortText } from "./ai-values.js";
 import type { FoodProfile } from "./food-profile.js";
 import type { Menu, MenuItem } from "./menu.js";
 import { languageName, pureLanguageRule } from "./onboarding-prompt.js";
 import { profileText } from "./recommendation-prompt.js";
 
 const ITEMS_PER_REQUEST = 40;
-const MAX_TEXT_LENGTH = 300;
 
 export const DESCRIBE_ITEMS_TOOL: AiTool = {
   name: "describe_items",
@@ -97,8 +97,8 @@ async function describeItems(
   const entries = isRecord(input) && Array.isArray(input.items) ? input.items : [];
   for (const entry of entries) {
     if (!isRecord(entry) || typeof entry.id !== "string" || !known.has(entry.id)) continue;
-    const description = text(entry.description);
-    const note = text(entry.note);
+    const description = shortText(entry.description);
+    const note = shortText(entry.note);
     descriptions.set(entry.id, {
       ...(description ? { description } : {}),
       ...(note ? { note } : {}),
@@ -129,14 +129,4 @@ function preparationSystemPrompt(profile: FoodProfile, languageCode: string | nu
     "",
     profileText(profile),
   ].join("\n");
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function text(value: unknown): string | undefined {
-  if (typeof value !== "string" || !/[\p{L}\p{N}]/u.test(value)) return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > MAX_TEXT_LENGTH ? `${trimmed.slice(0, MAX_TEXT_LENGTH - 1)}…` : trimmed;
 }

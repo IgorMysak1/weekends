@@ -1,6 +1,7 @@
 import type { AiContent, AiProvider, AiTool } from "./ai-provider.js";
 import type { MenuSession } from "./database/schema.js";
-import type { FoodProfile } from "./food-profile.js";
+import { isRecord, list } from "./ai-values.js";
+import { drinksAlcohol, type FoodProfile, profileFingerprint } from "./food-profile.js";
 import {
   type ItemJudgement,
   MENU_PARTS,
@@ -14,9 +15,9 @@ import { languageName, pureLanguageRule } from "./onboarding-prompt.js";
 import { pickingRules, profileText } from "./recommendation-prompt.js";
 
 export type DownloadFile = (fileId: string) => Promise<Uint8Array>;
-export type ReadSite = (url: string) => Promise<SiteMenu | null>;
+type ReadSite = (url: string) => Promise<SiteMenu | null>;
 
-const MAX_SITE_DETAILS_LENGTH = 160;
+const MAX_SITE_DETAILS_LENGTH = 600;
 
 const placeSchema = {
   type: "object",
@@ -208,21 +209,45 @@ export const MENU_UNREADABLE_TOOL: AiTool = {
   },
 };
 
-export async function readMenu({
-  ai,
-  session,
-  profile,
-  languageCode,
-  downloadFile,
-  readSite,
-}: {
+type ReadMenuOptions = {
   ai: AiProvider;
   session: MenuSession;
   profile: FoodProfile;
   languageCode: string | null;
   downloadFile: DownloadFile;
   readSite: ReadSite;
-}): Promise<Menu | undefined> {
+};
+
+export async function readMenu(options: ReadMenuOptions): Promise<Menu | undefined> {
+  const menu = await readMenuContent(options);
+  return menu && judgedFor(menu, options.profile);
+}
+
+function judgedFor(menu: Menu, profile: FoodProfile): Menu {
+  const noGreatToTry = profile.adventurousness === "stick_to_favorites";
+  return {
+    ...menu,
+    judgedFor: profileFingerprint(profile),
+    items: menu.items.map((item) => {
+      const forbidden = item.alcoholic === true && !drinksAlcohol(profile);
+      const { suits, greatToTry, ...rest } = item;
+      return {
+        ...rest,
+        ...(suits && !forbidden ? { suits } : {}),
+        ...(greatToTry && !forbidden && !noGreatToTry ? { greatToTry } : {}),
+      };
+    }),
+  };
+}
+
+async function readMenuContent({
+  ai,
+  session,
+  profile,
+  languageCode,
+  downloadFile,
+  readSite,
+}: ReadMenuOptions): Promise<Menu | undefined> {
   if (session.source === "url") {
     if (!session.url) throw new Error(`Menu Session ${session.id} has no URL`);
     const site = await readSite(session.url);
@@ -434,7 +459,7 @@ function readingSystemPrompt(profile: FoodProfile, languageCode: string | null):
     "",
     "How to judge items for the User:",
     "- suits: the items the User would most likely enjoy, about a quarter of each part of the menu at most. Never an item that breaks a rule.",
-    "- greatToTry: 1 to 3 items across the whole menu, never the same as suits.",
+    "- greatToTry: 1 to 3 items across the whole menu, never the same as suits; none when the User sticks to favourites.",
     "- allergens: mark every item that probably contains one of the User's allergies, even when the menu doesn't say so (e.g. pesto usually has nuts).",
     ...pickingRules(profile),
     "",
@@ -486,16 +511,8 @@ function asPart(value: unknown): MenuPart | undefined {
   return MENU_PARTS.find((part) => part === value);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
-}
-
-function list(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
 }
 
 function strings(value: unknown): string[] {

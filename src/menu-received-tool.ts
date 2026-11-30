@@ -3,7 +3,7 @@ import type { AiTool } from "./ai-provider.js";
 export const MENU_RECEIVED_TOOL: AiTool = {
   name: "menu_received",
   description:
-    "Call this when the User's message contains a link to a restaurant menu (or to a restaurant's page, where the menu probably is). The app reads the menu and answers with a Recommendation, so write nothing yourself.",
+    "Call this when the User's message contains a link to a restaurant menu (or to a restaurant's page, where the menu probably is). The app reads the menu and answers with a Menu Summary, so write nothing yourself.",
   inputSchema: {
     type: "object",
     additionalProperties: false,

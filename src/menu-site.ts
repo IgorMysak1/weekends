@@ -111,7 +111,6 @@ export type SiteMenu = {
   title: string;
   currency?: string;
   pricesInMinorUnits: boolean;
-  currentTab?: string;
   dishes: SiteDish[];
   texts: { name: string; text: string }[];
   missing: string[];
@@ -147,7 +146,6 @@ function siteMenu(read: ReadTab[], missing: MissingTab[]): SiteMenu | null {
     pricesInMinorUnits: MINOR_UNIT_PRICE_HOSTS.some((host) =>
       host.test(new URL(first?.url ?? "https://unknown.invalid").hostname),
     ),
-    currentTab: first?.name,
     dishes,
     texts,
     missing: missing.map((tab) =>

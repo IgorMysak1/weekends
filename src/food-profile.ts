@@ -78,3 +78,15 @@ export function nextQuestions(profile: FoodProfile): NextQuestions | null {
   }
   return null;
 }
+
+export function profileFingerprint(profile: FoodProfile): string {
+  return JSON.stringify(profile);
+}
+
+export function hasAllergies(profile: FoodProfile): boolean {
+  return (profile.allergies?.length ?? 0) > 0;
+}
+
+export function drinksAlcohol(profile: FoodProfile): boolean {
+  return profile.drinks?.alcohol !== false;
+}

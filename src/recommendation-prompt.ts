@@ -1,5 +1,5 @@
 import type { AiTool } from "./ai-provider.js";
-import type { FoodProfile } from "./food-profile.js";
+import { drinksAlcohol, type FoodProfile } from "./food-profile.js";
 import { languageName, pureLanguageRule } from "./onboarding-prompt.js";
 
 const pickSchema = {
@@ -45,7 +45,7 @@ export function pickingRules(profile: FoodProfile): string[] {
     "- Never pick or suggest an item that probably contains one of the User's allergies.",
     "- Never pick an avoided food." + avoidedInGreatToTry(profile),
     "- Respect the diet: never pick something that breaks it.",
-    profile.drinks?.alcohol === false
+    !drinksAlcohol(profile)
       ? "- The User doesn't drink alcohol: never pick an alcoholic drink."
       : "- Match drinks to the User's drink preferences.",
     "- Favourite foods describe the User's taste (flavours, styles, ingredients they enjoy), not a shopping list. A great pick can be something new that suits their taste.",

@@ -7,7 +7,7 @@ import type {
   SpiceLevel,
 } from "./food-profile.js";
 import { escapeHtml } from "./html.js";
-import type { MenuPart } from "./menu.js";
+import type { MenuPart, MenuView } from "./menu.js";
 
 type FoodProfileFieldLabel = Exclude<keyof FoodProfile, "dietNote">;
 
@@ -51,14 +51,13 @@ type Translation = {
     priceRange: (range: string) => string;
     allergenWarning: (count: number, allergens: string) => string;
     summaryHint: string;
-    fullMenuButton: string;
-    suitsButton: string;
-    nextFullMenuPage: (page: number, total: number) => string;
-    nextSuitsPage: (page: number, total: number) => string;
-    fullMenuTitle: string;
-    suitsTitle: string;
+    views: Record<
+      MenuView,
+      { button: string; title: string; nextPage: (page: number, total: number) => string }
+    >;
     greatToTry: string;
     preparing: string;
+    rereading: string;
     nothingSuits: string;
     mayContain: string;
     notes: { suits: string; greatToTry: string; special: string };
@@ -160,14 +159,21 @@ const english: Translation = {
     allergenWarning: (count, allergens) =>
       `⚠️ ${count === 1 ? "1 item may" : `${count} items may`} contain your allergens: ${allergens}`,
     summaryHint: "<i>Tap a button, or just tell me what you'd like.</i>",
-    fullMenuButton: "📋 Show full menu",
-    suitsButton: "✨ What suits me",
-    nextFullMenuPage: (page, total) => `📋 Page ${page} of ${total} →`,
-    nextSuitsPage: (page, total) => `✨ More: ${page} of ${total} →`,
-    fullMenuTitle: "📋 <b>Full menu</b>",
-    suitsTitle: "✨ <b>What suits you</b>",
+    views: {
+      fullMenu: {
+        button: "📋 Show full menu",
+        title: "📋 <b>Full menu</b>",
+        nextPage: (page, total) => `📋 Page ${page} of ${total} →`,
+      },
+      recommendation: {
+        button: "✨ What suits me",
+        title: "✨ <b>What suits you</b>",
+        nextPage: (page, total) => `✨ More: ${page} of ${total} →`,
+      },
+    },
     greatToTry: "🎲 Great to try",
     preparing: "⏳ Preparing the menu, a few more seconds…",
+    rereading: "⏳ Your Food Profile changed since you sent this menu, so I'm reading it again…",
     nothingSuits:
       "🤔 Nothing on this menu really matches your Food Profile. Have a look at the full menu, or tell me what you'd like.",
     mayContain: "May contain",
@@ -279,14 +285,21 @@ const ukrainian: Translation = {
     allergenWarning: (count, allergens) =>
       `⚠️ ${count} ${ukrainianPlural(count, "позиція може", "позиції можуть", "позицій можуть")} містити твої алергени: ${allergens}`,
     summaryHint: "<i>Натисни кнопку або просто напиши, що тобі порадити.</i>",
-    fullMenuButton: "📋 Показати все меню",
-    suitsButton: "✨ Що мені підійде",
-    nextFullMenuPage: (page, total) => `📋 Сторінка ${page} з ${total} →`,
-    nextSuitsPage: (page, total) => `✨ Далі: ${page} з ${total} →`,
-    fullMenuTitle: "📋 <b>Все меню</b>",
-    suitsTitle: "✨ <b>Що тобі підійде</b>",
+    views: {
+      fullMenu: {
+        button: "📋 Показати все меню",
+        title: "📋 <b>Все меню</b>",
+        nextPage: (page, total) => `📋 Сторінка ${page} з ${total} →`,
+      },
+      recommendation: {
+        button: "✨ Що мені підійде",
+        title: "✨ <b>Що тобі підійде</b>",
+        nextPage: (page, total) => `✨ Далі: ${page} з ${total} →`,
+      },
+    },
     greatToTry: "🎲 Варто спробувати",
     preparing: "⏳ Готую меню, ще кілька секунд…",
+    rereading: "⏳ Твій харчовий профіль змінився, тож перечитую меню…",
     nothingSuits:
       "🤔 У цьому меню немає нічого, що добре пасує твоєму профілю. Переглянь усе меню або напиши, чого тобі хочеться.",
     mayContain: "Може містити",

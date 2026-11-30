@@ -156,8 +156,8 @@ describe("Menu → summary", () => {
     ]);
     expect(ai.requests[0]?.system).toContain('"favoriteFoods": [\n    "sushi"\n  ]');
     expect(buttonData(bot)).toEqual([
-      ["📋 Show full menu", `menu:full:${sessionId}:1`],
-      ["✨ What suits me", `menu:suits:${sessionId}:1`],
+      ["📋 Show full menu", `menu:fullMenu:${sessionId}:1`],
+      ["✨ What suits me", `menu:recommendation:${sessionId}:1`],
     ]);
   });
 
@@ -300,7 +300,7 @@ describe("Menu → summary", () => {
     await bot.settle();
     const session = await findActiveMenuSession(testDatabase(), await annsUserId());
 
-    await bot.sendUpdate(buttonTapUpdate(`menu:full:${session?.id}:1`, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate(`menu:fullMenu:${session?.id}:1`, englishAnn));
 
     expect(sentTexts(bot)[0]).toContain("💰 Dishes: 105–245 ₴");
     expect(sentTexts(bot).at(-1)).toMatch(
@@ -418,7 +418,7 @@ describe("Full menu", () => {
     await givenAnnsFoodProfile(completeProfile);
     const { ai, bot, sessionId } = await botWithOasisMenu();
 
-    await bot.sendUpdate(buttonTapUpdate(`menu:full:${sessionId}:1`, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate(`menu:fullMenu:${sessionId}:1`, englishAnn));
 
     expect(ai.requests[1]?.messages[0]?.content).toContain(
       "i1 | Shawarma | Original Shawarma | 190 CZK | Meat, dressing, pickles in a tortilla | suits",
@@ -459,7 +459,7 @@ describe("Full menu", () => {
         "⚠️ May contain: tree nuts</blockquote>",
       ].join("\n"),
     );
-    expect(buttonData(bot)).toEqual([["✨ What suits me", `menu:suits:${sessionId}:1`]]);
+    expect(buttonData(bot)).toEqual([["✨ What suits me", `menu:recommendation:${sessionId}:1`]]);
     expect(bot.calls.map((call) => call.method)).toContain("editMessageReplyMarkup");
     expect(ai.requests).toHaveLength(2);
   });
@@ -472,7 +472,7 @@ describe("Full menu", () => {
     );
 
     const pages: string[] = [];
-    let next: string | undefined = `menu:full:${sessionId}:1`;
+    let next: string | undefined = `menu:fullMenu:${sessionId}:1`;
     while (next) {
       await bot.sendUpdate(buttonTapUpdate(next, englishAnn));
       pages.push(String(sentTexts(bot).at(-1)));
@@ -490,7 +490,7 @@ describe("Full menu", () => {
     expect(names).toHaveLength(48);
     expect(new Set(names).size).toBe(48);
     expect(pages.slice(1).every((page) => /^.+\n\n<b><u>/.test(page))).toBe(true);
-    expect(buttonData(bot)).toEqual([["✨ What suits me", `menu:suits:${sessionId}:1`]]);
+    expect(buttonData(bot)).toEqual([["✨ What suits me", `menu:recommendation:${sessionId}:1`]]);
   });
 
   it("prepares the menu when its button is tapped before it's ready", async () => {
@@ -501,7 +501,7 @@ describe("Full menu", () => {
       oasisDescriptions,
     );
 
-    await bot.sendUpdate(buttonTapUpdate(`menu:full:${sessionId}:1`, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate(`menu:fullMenu:${sessionId}:1`, englishAnn));
 
     expect(sentTexts(bot).slice(1)).toEqual([
       "⏳ Preparing the menu, a few more seconds…",
@@ -515,7 +515,7 @@ describe("What suits me", () => {
     await givenAnnsFoodProfile({ ...completeProfile, allergies: ["tree nuts"] });
     const { bot, sessionId } = await botWithOasisMenu();
 
-    await bot.sendUpdate(buttonTapUpdate(`menu:suits:${sessionId}:1`, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate(`menu:recommendation:${sessionId}:1`, englishAnn));
 
     expect(sentTexts(bot).at(-1)).toBe(
       [
@@ -540,7 +540,66 @@ describe("What suits me", () => {
         "<i>⚠️ You have allergies: please confirm the ingredients with the staff before you order.</i>",
       ].join("\n"),
     );
-    expect(buttonData(bot)).toEqual([["📋 Show full menu", `menu:full:${sessionId}:1`]]);
+    expect(buttonData(bot)).toEqual([["📋 Show full menu", `menu:fullMenu:${sessionId}:1`]]);
+  });
+
+  it("reads the menu again when the Food Profile changed since it was read", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { ai, bot, sessionId } = await botWithOasisMenu(
+      readsMenu({
+        place: {},
+        categories: [{ name: "Grill", part: "food", items: [{ name: "Halloumi", suits: true }] }],
+      }),
+      describesItems([]),
+    );
+    await givenAnnsFoodProfile({ diet: "vegetarian" });
+
+    await bot.sendUpdate(buttonTapUpdate(`menu:recommendation:${sessionId}:1`, englishAnn));
+
+    expect(ai.requests[2]?.system).toContain('"diet": "vegetarian"');
+    expect(sentTexts(bot).slice(1)).toEqual([
+      "⏳ Your Food Profile changed since you sent this menu, so I'm reading it again…",
+      expect.stringContaining("<b>Halloumi</b>"),
+    ]);
+    expect(sentTexts(bot).at(-1)).not.toContain("Original Shawarma");
+  });
+
+  it("never lists an alcoholic drink for a User who doesn't drink", async () => {
+    await givenAnnsFoodProfile({
+      ...completeProfile,
+      drinks: { alcohol: false, preferences: "tea" },
+    });
+    const { bot, sessionId } = await botWithMenu(
+      {
+        place: {},
+        categories: [
+          {
+            name: "Drinks",
+            part: "drinks",
+            items: [
+              { name: "Ayran", suits: true },
+              { name: "IPA", alcoholic: true, suits: true },
+              { name: "Mojito", alcoholic: true, greatToTry: true },
+            ],
+          },
+        ],
+      },
+      describesItems([]),
+    );
+
+    await bot.sendUpdate(buttonTapUpdate(`menu:recommendation:${sessionId}:1`, englishAnn));
+
+    expect(sentTexts(bot).at(-1)).toContain("<b>Ayran</b>");
+    expect(sentTexts(bot).at(-1)).not.toMatch(/IPA|Mojito|Great to try/i);
+  });
+
+  it("has nothing great to try for a User who sticks to favourites", async () => {
+    await givenAnnsFoodProfile({ ...completeProfile, adventurousness: "stick_to_favorites" });
+    const { bot, sessionId } = await botWithOasisMenu();
+
+    await bot.sendUpdate(buttonTapUpdate(`menu:recommendation:${sessionId}:1`, englishAnn));
+
+    expect(sentTexts(bot).at(-1)).not.toContain("GREAT TO TRY");
   });
 
   it("says so honestly when nothing suits the User", async () => {
@@ -553,7 +612,7 @@ describe("What suits me", () => {
       describesItems([]),
     );
 
-    await bot.sendUpdate(buttonTapUpdate(`menu:suits:${sessionId}:1`, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate(`menu:recommendation:${sessionId}:1`, englishAnn));
 
     expect(sentTexts(bot).at(-1)).toContain("Nothing on this menu really matches");
   });
@@ -570,7 +629,7 @@ describe("What suits me", () => {
       describesItems([{ id: "i1", description: "Fried <b>cod</b>" }]),
     );
 
-    await bot.sendUpdate(buttonTapUpdate(`menu:suits:${sessionId}:1`, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate(`menu:recommendation:${sessionId}:1`, englishAnn));
 
     expect(sentTexts(bot).at(-1)).toContain(
       "<b>Fish &amp; &lt;chips&gt;</b>\n<blockquote>Fried &lt;b&gt;cod&lt;/b&gt;\n👍 Suits your taste</blockquote>",
@@ -581,7 +640,7 @@ describe("What suits me", () => {
     await givenAnnsFoodProfile(completeProfile);
     const bot = createTestBot();
 
-    await bot.sendUpdate(buttonTapUpdate("menu:suits:999:1", englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("menu:recommendation:999:1", englishAnn));
     await bot.sendUpdate(buttonTapUpdate("menu:recommend:999:food", englishAnn));
 
     expect(sentTexts(bot)).toEqual([

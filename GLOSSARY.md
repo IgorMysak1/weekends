@@ -47,5 +47,5 @@ Every item of a **Menu** in the menu's order, with its original name, price and 
 _Avoid_: Menu list, catalogue
 
 **Recommendation**:
-The items from a **Menu** that suit the **User**'s **Food Profile**, grouped into food, drinks and desserts, plus a few that are "great to try", in the same format as the **Full Menu**. A **User** can also type a wish ("something light") and get picks for it. An item with one of the **User**'s **Allergies** is never recommended.
+The items from a **Menu** that suit the **User**'s **Food Profile**, grouped into food, drinks and sweets, plus a few that are "great to try", in the same format as the **Full Menu**. A **User** can also type a wish ("something light") and get picks for it. An item with one of the **User**'s **Allergies** is never recommended.
 _Avoid_: Suggestion, proposal

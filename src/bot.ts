@@ -5,12 +5,14 @@ import { type AlbumCollector, createAlbumCollector } from "./album-collector.js"
 import { type BackgroundTasks, createBackgroundTasks } from "./background-tasks.js";
 import type { Database } from "./database/client.js";
 import type { MenuSession, User } from "./database/schema.js";
+import type { FoodProfile } from "./food-profile.js";
+import { profileFingerprint } from "./food-profile.js";
 import { findFoodProfile, isOnboardingFinished } from "./food-profile-store.js";
 import { foodProfileText } from "./food-profile-text.js";
 import { htmlToPlainText } from "./html.js";
-import type { Menu } from "./menu.js";
-import { type MenuList, pageKeyboard, summaryKeyboard } from "./menu-keyboard.js";
-import { fullMenuPages, suitsPages } from "./menu-pages.js";
+import { MENU_VIEWS, type Menu, type MenuView } from "./menu.js";
+import { MENU_PAGE_DATA, pageKeyboard, summaryKeyboard } from "./menu-keyboard.js";
+import { fullMenuPages, recommendationPages } from "./menu-pages.js";
 import { prepareMenu } from "./menu-preparation.js";
 import { type DownloadFile, readMenu } from "./menu-reading.js";
 import { menuSummary } from "./menu-summary.js";
@@ -29,6 +31,7 @@ import {
   startOnboarding,
 } from "./onboarding.js";
 import { type FetchPage, readMenuSite } from "./menu-site.js";
+import { createPublicFetch } from "./public-fetch.js";
 import { recommend } from "./recommendation.js";
 import { startReplyDraft } from "./reply-draft.js";
 import { splitMessage } from "./split-message.js";
@@ -61,7 +64,7 @@ export function createBot({
   draftUpdateIntervalMilliseconds = DEFAULT_DRAFT_UPDATE_INTERVAL_MILLISECONDS,
   albums = createAlbumCollector(ALBUM_WAIT_MILLISECONDS),
   downloadFile,
-  fetchPage = fetch,
+  fetchPage = createPublicFetch(),
   menuPreparations = createBackgroundTasks<Menu>(),
 }: BotDependencies): Bot<BotContext> {
   const bot = new Bot<BotContext>(token, { botInfo });
@@ -110,8 +113,11 @@ export function createBot({
       return prepared;
     });
 
-  const readAndShowMenu = async (context: BotContext, session: MenuSession): Promise<BotReply> => {
-    const profile = await findFoodProfile(database, context.user.id);
+  const readSessionMenu = async (
+    context: BotContext,
+    session: MenuSession,
+    profile: FoodProfile,
+  ) => {
     const menu = await readMenu({
       ai,
       session,
@@ -121,6 +127,19 @@ export function createBot({
       readSite: (url) => readMenuSite(url, fetchPage),
     });
     await markMenuAnswered(database, session.id, menu);
+    return menu;
+  };
+
+  const judgedMenu = async (context: BotContext, session: MenuSession, menu: Menu) => {
+    const profile = await findFoodProfile(database, context.user.id);
+    if (menu.judgedFor === profileFingerprint(profile)) return { menu, reread: false };
+    await replyHtml(context, messagesFor(context.user.languageCode).menu.rereading);
+    return { menu: await readSessionMenu(context, session, profile), reread: true };
+  };
+
+  const readAndShowMenu = async (context: BotContext, session: MenuSession): Promise<BotReply> => {
+    const profile = await findFoodProfile(database, context.user.id);
+    const menu = await readSessionMenu(context, session, profile);
     const messages = messagesFor(context.user.languageCode).menu;
     if (!menu) {
       return { text: session.source === "url" ? messages.unreadableLink : messages.unreadableFile };
@@ -143,9 +162,10 @@ export function createBot({
       languageCode: context.user.languageCode,
     });
 
-  const preparedMenu = async (context: BotContext, session: MenuSession, menu: Menu) => {
-    if (menu.prepared) return menu;
-    await replyHtml(context, messagesFor(context.user.languageCode).menu.preparing);
+  const readyMenu = async (context: BotContext, session: MenuSession, saved: Menu) => {
+    const { menu, reread } = await judgedMenu(context, session, saved);
+    if (!menu || menu.prepared) return menu;
+    if (!reread) await replyHtml(context, messagesFor(context.user.languageCode).menu.preparing);
     return prepare(session, menu, context.user).catch((error: unknown) => {
       console.error("Menu preparation failed", error);
       return menu;
@@ -156,19 +176,19 @@ export function createBot({
     context: BotContext,
     session: MenuSession,
     menu: Menu,
-    list: MenuList,
+    view: MenuView,
     page: number,
   ) => {
     const profile = await findFoodProfile(database, context.user.id);
     const languageCode = context.user.languageCode;
-    const options = { hasAllergies: (profile.allergies?.length ?? 0) > 0 };
-    const pages =
-      list === "full"
-        ? fullMenuPages(menu, languageCode, options)
-        : suitsPages(menu, languageCode, options);
+    const pages = (view === "fullMenu" ? fullMenuPages : recommendationPages)(
+      menu,
+      profile,
+      languageCode,
+    );
     const shown = Math.min(Math.max(page, 1), pages.length);
     await replyHtml(context, pages[shown - 1] ?? "", {
-      reply_markup: pageKeyboard(session.id, list, shown, pages.length, languageCode),
+      reply_markup: pageKeyboard(session.id, view, shown, pages.length, languageCode),
     });
   };
 
@@ -237,17 +257,22 @@ export function createBot({
       await replyHtml(context, foodProfileText(profile, context.user.languageCode));
     }
   });
-  bot.callbackQuery(/^menu:(full|suits):(\d+):(\d+)$/, async (context) => {
+  bot.callbackQuery(MENU_PAGE_DATA, async (context) => {
     await context.answerCallbackQuery();
-    const [, list, sessionId, page] = context.match;
+    const [, viewName, sessionId, page] = context.match;
+    const view = MENU_VIEWS.find((candidate) => candidate === viewName);
     const session = await findMenuSession(database, Number(sessionId));
-    if (!session?.menu || session.userId !== context.user.id) {
+    if (!view || !session?.menu || session.userId !== context.user.id) {
       await replyHtml(context, messagesFor(context.user.languageCode).menu.menuGone);
       return;
     }
     await context.editMessageReplyMarkup().catch(() => {});
-    const menu = await preparedMenu(context, session, session.menu);
-    await showMenuPage(context, session, menu, list === "suits" ? "suits" : "full", Number(page));
+    const menu = await readyMenu(context, session, session.menu);
+    if (!menu) {
+      await replyHtml(context, messagesFor(context.user.languageCode).menu.unreadableFile);
+      return;
+    }
+    await showMenuPage(context, session, menu, view, Number(page));
   });
   bot.callbackQuery(/^menu:/, async (context) => {
     await context.answerCallbackQuery();
@@ -271,8 +296,10 @@ export function createBot({
             activeMenu ? { placeName: activeMenu.place.name } : undefined,
           )
         : await answerDuringOnboarding(database, ai, context.user, text, onText);
-      if (reply.menuWish && activeMenu) {
-        return recommendFromMenu(context, activeMenu, reply.menuWish);
+      if (reply.menuWish && activeSession && activeMenu) {
+        const { menu } = await judgedMenu(context, activeSession, activeMenu);
+        if (!menu) return { text: messagesFor(context.user.languageCode).menu.unreadableFile };
+        return recommendFromMenu(context, menu, reply.menuWish);
       }
       if (!reply.menuUrl) return reply;
       const session = await saveMenu(

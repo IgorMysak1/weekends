@@ -1,3 +1,4 @@
+import { isRecord } from "./ai-values.js";
 export type Dish = { name: string; category?: string; price: string; details: string[] };
 
 export type MenuTab = { name: string; url: string; depth: number };
@@ -283,10 +284,6 @@ function visibleText(html: string): string {
   )
     .replaceAll(/\s+/g, " ")
     .trim();
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function text(value: unknown): string | undefined {

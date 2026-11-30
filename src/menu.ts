@@ -1,8 +1,9 @@
 export const MENU_PARTS = ["food", "drinks", "sweets", "other"] as const;
 export const SHOWN_MENU_PARTS = ["food", "drinks", "sweets"] as const;
+export const MENU_VIEWS = ["fullMenu", "recommendation"] as const;
 
 export type MenuPart = (typeof MENU_PARTS)[number];
-export type ShownMenuPart = (typeof SHOWN_MENU_PARTS)[number];
+export type MenuView = (typeof MENU_VIEWS)[number];
 
 export type ItemJudgement = {
   alcoholic?: boolean;
@@ -24,7 +25,13 @@ export type MenuItem = ItemJudgement & {
 
 export type Place = { name?: string; kind?: string; cuisine?: string };
 
-export type Menu = { place: Place; items: MenuItem[]; missing: string[]; prepared?: boolean };
+export type Menu = {
+  place: Place;
+  items: MenuItem[];
+  missing: string[];
+  prepared?: boolean;
+  judgedFor?: string;
+};
 
 export function itemsOf(menu: Menu, part: MenuPart): MenuItem[] {
   return menu.items.filter((item) => item.part === part);

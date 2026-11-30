@@ -1,4 +1,4 @@
-import type { FoodProfile } from "./food-profile.js";
+import { drinksAlcohol, type FoodProfile } from "./food-profile.js";
 import { escapeHtml } from "./html.js";
 import { hasAllergens, itemsOf, type Menu, type MenuItem } from "./menu.js";
 import { messagesFor } from "./messages.js";
@@ -15,7 +15,7 @@ export function menuSummary(menu: Menu, profile: FoodProfile, languageCode: stri
   const alcoholic = drinks.filter((item) => item.alcoholic);
   const nonAlcoholic = drinks.filter((item) => !item.alcoholic);
   const drinksLine = () => {
-    if (profile.drinks?.alcohol === false) {
+    if (!drinksAlcohol(profile)) {
       return nonAlcoholic.length > 0
         ? [withSuits(messages.nonAlcoholicDrinks(nonAlcoholic.length), nonAlcoholic)]
         : [];
