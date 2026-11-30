@@ -45,11 +45,11 @@ export function onboardingSystemPrompt(
     "Current Food Profile (null = not answered yet, [] = the User said none):",
     JSON.stringify(profile, null, 2),
     "",
-    finalInstruction(profile, clarificationPending),
+    nextStepInstruction(profile, clarificationPending),
   ].join("\n");
 }
 
-function finalInstruction(profile: FoodProfile, clarificationPending: boolean): string {
+export function nextStepInstruction(profile: FoodProfile, clarificationPending: boolean): string {
   const next = nextQuestions(profile);
   if (next) {
     return [

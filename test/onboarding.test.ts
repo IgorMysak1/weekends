@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { AiRequest } from "../src/ai-provider.js";
 import {
   type FoodProfileChanges,
   findFoodProfile,
@@ -43,6 +44,14 @@ async function givenAnnsFoodProfile(changes: FoodProfileChanges) {
 async function annsFoodProfile() {
   const user = await findOrCreateUser(testDatabase(), { ...englishAnn, is_bot: false });
   return findFoodProfile(testDatabase(), user.id);
+}
+
+function lastToolResult(request: AiRequest | undefined): string {
+  const content = request?.messages.at(-1)?.content;
+  const result = Array.isArray(content)
+    ? content.find((part) => part.type === "tool_result")
+    : undefined;
+  return result?.type === "tool_result" ? result.content : "";
 }
 
 function sentMessages(bot: ReturnType<typeof createTestBot>) {
@@ -139,6 +148,15 @@ describe("Onboarding", () => {
     ]);
   });
 
+  it("keeps the system prompt fixed within a turn, so Claude's replayed thinking stays valid", async () => {
+    const ai = scriptedAi(saveProfile({ diet: "vegan" }), says("Any allergies?"));
+    const bot = createTestBot({ ai });
+
+    await bot.sendUpdate(textUpdate("vegan", englishAnn));
+
+    expect(ai.requests[1]?.system).toBe(ai.requests[0]?.system);
+  });
+
   it("tells the AI the profile is complete so it only thanks the User", async () => {
     await givenAnnsFoodProfile(almostCompleteProfile);
     const ai = scriptedAi(saveProfile({ drinks: { alcohol: false } }), says("Thanks!"));
@@ -146,7 +164,7 @@ describe("Onboarding", () => {
 
     await bot.sendUpdate(textUpdate("No alcohol", englishAnn));
 
-    expect(ai.requests[1]?.system).toContain("The Food Profile is complete");
+    expect(lastToolResult(ai.requests[1])).toContain("The Food Profile is complete");
   });
 
   it("steers the next message to the missing facts of the next question group", async () => {
@@ -158,14 +176,7 @@ describe("Onboarding", () => {
 
     await bot.sendUpdate(textUpdate("Vegan, no allergies, love sushi", englishAnn));
 
-    const followUp = ai.requests[1];
-    expect(followUp?.messages.at(-1)?.content).toEqual([
-      expect.objectContaining({
-        type: "tool_result",
-        content: "Saved. Still missing: avoid, spiceLevel, drinks, adventurousness.",
-      }),
-    ]);
-    expect(followUp?.system).toContain(
+    expect(lastToolResult(ai.requests[1])).toContain(
       "Otherwise, ask next, all in one message: foods they avoid for any reason: intolerance, religion or dislike (or none).",
     );
   });
@@ -355,8 +366,10 @@ describe("Follow-up questions at the end of Onboarding", () => {
 
     await bot.sendUpdate(textUpdate("Yes", englishAnn));
 
-    expect(ai.requests[1]?.system).toContain("Ask your follow-up questions now");
-    expect(ai.requests[1]?.system).not.toContain("Write one short, warm thank-you sentence");
+    expect(lastToolResult(ai.requests[1])).toContain("Ask your follow-up questions now");
+    expect(lastToolResult(ai.requests[1])).not.toContain(
+      "Write one short, warm thank-you sentence",
+    );
   });
 
   it("starts the profile chat only once the follow-ups are answered", async () => {

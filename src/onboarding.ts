@@ -1,7 +1,7 @@
 import type { AiContent, AiMessage, AiProvider, OnText } from "./ai-provider.js";
 import type { Database } from "./database/client.js";
 import type { User } from "./database/schema.js";
-import { type FoodProfile, isComplete, missingFields, nextQuestions } from "./food-profile.js";
+import { type FoodProfile, nextQuestions } from "./food-profile.js";
 import {
   findFoodProfile,
   isClarificationPending,
@@ -17,7 +17,11 @@ import {
   clearOnboardingHistory,
   loadOnboardingHistory,
 } from "./onboarding-history.js";
-import { onboardingSystemPrompt, profileChatSystemPrompt } from "./onboarding-prompt.js";
+import {
+  nextStepInstruction,
+  onboardingSystemPrompt,
+  profileChatSystemPrompt,
+} from "./onboarding-prompt.js";
 import { parseSaveProfileInput, SAVE_PROFILE_TOOL } from "./save-profile-tool.js";
 
 const MAX_AI_CALLS_PER_TURN = 4;
@@ -67,6 +71,8 @@ export async function answerDuringOnboarding(
     clarificationPending: wasPending,
     systemPrompt: (profile, clarificationPending) =>
       onboardingSystemPrompt(profile, clarificationPending, user.languageCode),
+    progressNote: (profile, clarificationPending) =>
+      `Saved.\n${nextStepInstruction(profile, clarificationPending)}`,
     onText,
   });
   if (turn.menuUrl) return { text: turn.text, menuUrl: turn.menuUrl };
@@ -104,6 +110,7 @@ export async function answerAfterOnboarding(
     messages: [{ role: "user", content: text }],
     clarificationPending: false,
     systemPrompt: (profile) => profileChatSystemPrompt(profile, user.languageCode),
+    progressNote: () => "Saved. Now confirm briefly what changed.",
     onText,
   });
   if (turn.menuUrl) return { text: turn.text, menuUrl: turn.menuUrl };
@@ -117,6 +124,7 @@ type ProfileTurn = {
   messages: AiMessage[];
   clarificationPending: boolean;
   systemPrompt: (profile: FoodProfile, clarificationPending: boolean) => string;
+  progressNote: (profile: FoodProfile, clarificationPending: boolean) => string;
   onText?: OnText;
 };
 
@@ -134,17 +142,19 @@ async function runProfileTurn({
   messages,
   clarificationPending: pendingAtStart,
   systemPrompt,
+  progressNote,
   onText,
 }: ProfileTurn): Promise<TurnResult> {
   let profile = await findFoodProfile(database, user.id);
   let clarificationPending = pendingAtStart;
+  const system = systemPrompt(profile, clarificationPending);
   const paragraphs: string[] = [];
   let menuUrl: string | undefined;
 
   for (let call = 0; call < MAX_AI_CALLS_PER_TURN; call++) {
     const response = await ai.respond(
       {
-        system: systemPrompt(profile, clarificationPending),
+        system,
         messages,
         tools: [SAVE_PROFILE_TOOL, MENU_RECEIVED_TOOL],
       },
@@ -206,12 +216,4 @@ function withoutLeakedToolCalls(text: string): string {
 
 function joinParagraphs(paragraphs: string[]): string {
   return paragraphs.filter(Boolean).join(PARAGRAPH_BREAK);
-}
-
-function progressNote(profile: FoodProfile, clarificationPending: boolean): string {
-  if (isComplete(profile) && clarificationPending) {
-    return "Saved. Every required fact is answered; ask your follow-up questions now.";
-  }
-  if (isComplete(profile)) return "Saved. The Food Profile is now complete.";
-  return `Saved. Still missing: ${missingFields(profile).join(", ")}.`;
 }
