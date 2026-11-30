@@ -1,7 +1,9 @@
 import type { BotFullInfo, Update, User as TelegramUser } from "grammy/types";
 import type { AiProvider } from "../src/ai-provider.js";
 import { createAlbumCollector } from "../src/album-collector.js";
+import { createBackgroundTasks } from "../src/background-tasks.js";
 import { createBot } from "../src/bot.js";
+import type { Menu } from "../src/menu.js";
 import { testDatabase } from "./database.js";
 import { scriptedAi } from "./fake-ai.js";
 
@@ -21,6 +23,7 @@ export function createTestBot({
   const calls: ApiCall[] = [];
   const fetchedPages: string[] = [];
   const albums = createAlbumCollector(ALBUM_WAIT_MILLISECONDS);
+  const menuPreparations = createBackgroundTasks<Menu>();
   const bot = createBot({
     token: "test-token",
     database: testDatabase(),
@@ -28,6 +31,7 @@ export function createTestBot({
     ai,
     draftUpdateIntervalMilliseconds: 0,
     albums,
+    menuPreparations,
     downloadFile: async (fileId) => Buffer.from(`file:${fileId}`),
     fetchPage: async (url) => {
       fetchedPages.push(String(url));
@@ -54,7 +58,10 @@ export function createTestBot({
   return {
     calls,
     fetchedPages,
-    settle: () => albums.idle(),
+    settle: async () => {
+      await albums.idle();
+      await menuPreparations.idle();
+    },
     sendUpdate: (update: Omit<Update, "update_id">) =>
       bot.handleUpdate({ update_id: nextUpdateId++, ...update }),
   };

@@ -4,24 +4,30 @@ export const SHOWN_MENU_PARTS = ["food", "drinks", "sweets"] as const;
 export type MenuPart = (typeof MENU_PARTS)[number];
 export type ShownMenuPart = (typeof SHOWN_MENU_PARTS)[number];
 
-export type MenuItem = {
+export type ItemJudgement = {
+  alcoholic?: boolean;
+  suits?: boolean;
+  greatToTry?: boolean;
+  special?: boolean;
+  allergens?: string[];
+};
+
+export type MenuItem = ItemJudgement & {
   name: string;
   price?: string;
   details?: string;
   category: string;
   part: MenuPart;
+  description?: string;
+  note?: string;
 };
 
 export type Place = { name?: string; kind?: string; cuisine?: string };
 
-export type Menu = { place: Place; items: MenuItem[]; missing: string[] };
+export type Menu = { place: Place; items: MenuItem[]; missing: string[]; prepared?: boolean };
 
 export function itemsOf(menu: Menu, part: MenuPart): MenuItem[] {
   return menu.items.filter((item) => item.part === part);
-}
-
-export function partsWithItems(menu: Menu): ShownMenuPart[] {
-  return SHOWN_MENU_PARTS.filter((part) => itemsOf(menu, part).length > 0);
 }
 
 export function categoriesOf(items: MenuItem[]): { name: string; items: MenuItem[] }[] {
@@ -30,6 +36,10 @@ export function categoriesOf(items: MenuItem[]): { name: string; items: MenuItem
     categories.set(item.category, [...(categories.get(item.category) ?? []), item]);
   }
   return [...categories].map(([name, categoryItems]) => ({ name, items: categoryItems }));
+}
+
+export function hasAllergens(item: MenuItem): boolean {
+  return (item.allergens?.length ?? 0) > 0;
 }
 
 export function menuAsText(menu: Menu): string {
@@ -43,9 +53,7 @@ export function menuAsText(menu: Menu): string {
       `## ${part.toUpperCase()}`,
       ...categoriesOf(items).flatMap((category) => [
         `### ${category.name}`,
-        ...category.items.map(
-          (item) => `- ${[item.name, item.price, item.details].filter(Boolean).join(" | ")}`,
-        ),
+        ...category.items.map((item) => `- ${itemLine(item)}`),
       ]),
     ];
   });
@@ -57,4 +65,19 @@ export function menuAsText(menu: Menu): string {
     "",
     ...parts,
   ].join("\n");
+}
+
+function itemLine(item: MenuItem): string {
+  const marks = [
+    ...(item.alcoholic ? ["alcoholic"] : []),
+    ...(hasAllergens(item) ? [`may contain: ${item.allergens?.join(", ")}`] : []),
+  ];
+  return [
+    item.name,
+    item.price,
+    item.details,
+    ...(marks.length > 0 ? [`(${marks.join("; ")})`] : []),
+  ]
+    .filter(Boolean)
+    .join(" | ");
 }

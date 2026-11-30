@@ -1,13 +1,22 @@
 import type { AiContent, AiProvider, AiTool } from "./ai-provider.js";
 import type { MenuSession } from "./database/schema.js";
-import { MENU_PARTS, type Menu, type MenuItem, type MenuPart, type Place } from "./menu.js";
+import type { FoodProfile } from "./food-profile.js";
+import {
+  type ItemJudgement,
+  MENU_PARTS,
+  type Menu,
+  type MenuItem,
+  type MenuPart,
+  type Place,
+} from "./menu.js";
 import type { SiteDish, SiteMenu } from "./menu-site.js";
-import { languageName } from "./onboarding-prompt.js";
+import { languageName, pureLanguageRule } from "./onboarding-prompt.js";
+import { pickingRules, profileText } from "./recommendation-prompt.js";
 
 export type DownloadFile = (fileId: string) => Promise<Uint8Array>;
 export type ReadSite = (url: string) => Promise<SiteMenu | null>;
 
-const SAMPLE_DISHES_PER_CATEGORY = 3;
+const MAX_SITE_DETAILS_LENGTH = 160;
 
 const placeSchema = {
   type: "object",
@@ -38,9 +47,39 @@ const partSchema = {
     "food: savoury dishes and breakfasts; drinks: anything to drink, alcohol included; sweets: desserts, cakes, pastries, ice cream; other: not food or drink (vouchers, merchandise, pet menu).",
 };
 
+const judgementProperties = {
+  alcoholic: { type: "boolean", description: "Drinks only: true when it contains alcohol." },
+  suits: {
+    type: "boolean",
+    description: "True when it clearly suits the User. See how to judge items.",
+  },
+  greatToTry: {
+    type: "boolean",
+    description: "True for the few items the User might not pick but would probably enjoy.",
+  },
+  special: {
+    type: "boolean",
+    description:
+      "True only when the menu itself marks it as a chef's tip, house special, signature dish or bestseller.",
+  },
+  allergens: {
+    type: "array",
+    items: { type: "string" },
+    description:
+      "Which of the User's allergies it probably contains, written exactly as in the Food Profile. Leave out when none.",
+  },
+};
+
+const idList = (description: string) => ({
+  type: "array",
+  items: { type: "string" },
+  description,
+});
+
 export const DESCRIBE_MENU_TOOL: AiTool = {
   name: "describe_menu",
-  description: "Describe the place and sort each menu category into a part of the menu.",
+  description:
+    "Describe the place, sort each menu category into a part of the menu and judge the items for the User.",
   inputSchema: {
     type: "object",
     additionalProperties: false,
@@ -69,12 +108,41 @@ export const DESCRIBE_MENU_TOOL: AiTool = {
                 "The category's name in the User's language, short and clear on its own (e.g. a build-your-own step: \"Sandwich, step 2: bread\").",
             },
             part: partSchema,
+            alcoholic: {
+              type: "boolean",
+              description: "True when every drink in it contains alcohol (wine, beer, cocktails).",
+            },
           },
           required: ["id", "name", "part"],
         },
       },
+      alcoholicItems: idList(
+        "Ids of alcoholic drinks in categories that aren't marked alcoholic as a whole.",
+      ),
+      suits: idList("Ids of the items that clearly suit the User."),
+      greatToTry: idList("Ids of the few items the User might not pick but would probably enjoy."),
+      special: idList(
+        "Ids of the items the menu itself marks as a chef's tip, house special, signature dish or bestseller.",
+      ),
+      allergens: {
+        type: "array",
+        description: "Items that probably contain one of the User's allergies.",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            id: { type: "string" },
+            allergens: {
+              type: "array",
+              items: { type: "string" },
+              description: "Written exactly as in the Food Profile.",
+            },
+          },
+          required: ["id", "allergens"],
+        },
+      },
     },
-    required: ["place", "priceDivisor", "categories"],
+    required: ["place", "priceDivisor", "categories", "suits"],
   },
 };
 
@@ -107,13 +175,15 @@ export const READ_MENU_TOOL: AiTool = {
                   name: { type: "string", description: "As written on the menu." },
                   price: {
                     type: "string",
-                    description: "As shown, with the currency, e.g. 190 CZK.",
+                    description:
+                      'The amount, then the currency label, e.g. "240 Kč" or "+10 Kč" for an add-on, even when the menu shows the currency only once.',
                   },
                   details: {
                     type: "string",
                     description:
-                      "Ingredients, description, size or weight, in the User's language. Leave out if there are none.",
+                      "Ingredients, description, size or weight, as written on the menu, plus what a legend symbol next to it means. Leave out if there are none.",
                   },
+                  ...judgementProperties,
                 },
                 required: ["name"],
               },
@@ -141,12 +211,14 @@ export const MENU_UNREADABLE_TOOL: AiTool = {
 export async function readMenu({
   ai,
   session,
+  profile,
   languageCode,
   downloadFile,
   readSite,
 }: {
   ai: AiProvider;
   session: MenuSession;
+  profile: FoodProfile;
   languageCode: string | null;
   downloadFile: DownloadFile;
   readSite: ReadSite;
@@ -154,7 +226,8 @@ export async function readMenu({
   if (session.source === "url") {
     if (!session.url) throw new Error(`Menu Session ${session.id} has no URL`);
     const site = await readSite(session.url);
-    if (site && site.dishes.length > 0) return describeSiteMenu(ai, site, languageCode);
+    const system = readingSystemPrompt(profile, languageCode);
+    if (site && site.dishes.length > 0) return describeSiteMenu(ai, site, system);
     const content: AiContent[] = site
       ? [
           { type: "text", text: `Here's the text of the menu pages from ${session.url}:` },
@@ -167,7 +240,7 @@ export async function readMenu({
           { type: "text", text: "Here's the menu link:" },
           { type: "url", url: session.url },
         ];
-    return extractMenu(ai, content, site?.missing ?? [], languageCode);
+    return extractMenu(ai, content, site?.missing ?? [], system);
   }
   const photos = await Promise.all(session.fileIds.map((fileId) => downloadFile(fileId)));
   return extractMenu(
@@ -175,7 +248,10 @@ export async function readMenu({
     [
       {
         type: "text",
-        text: photos.length > 1 ? "Here's the menu, in several photos:" : "Here's the menu:",
+        text:
+          photos.length > 1
+            ? "Here's the menu, in several photos. They may overlap or show the same page twice: include each item once."
+            : "Here's the menu:",
       },
       ...photos.map((photo) => ({
         type: "image" as const,
@@ -184,36 +260,42 @@ export async function readMenu({
       })),
     ],
     [],
-    languageCode,
+    readingSystemPrompt(profile, languageCode),
   );
 }
 
-type SiteCategory = { id: string; name: string; dishes: SiteDish[] };
+type SiteCategory = { id: string; name: string; dishes: { id: string; dish: SiteDish }[] };
 
 async function describeSiteMenu(
   ai: AiProvider,
   site: SiteMenu,
-  languageCode: string | null,
+  system: string,
 ): Promise<Menu | undefined> {
   const categories = siteCategories(site.dishes);
   const response = await ai.respond({
-    system: readingSystemPrompt(languageCode),
+    system,
     messages: [
       {
         role: "user",
         content: [
-          "The menu was read from a restaurant's website. Describe the place and sort every category into a part of the menu by calling describe_menu.",
+          "The menu was read from a restaurant's website. Describe the place, sort every category into a part of the menu and judge the items for the User by calling describe_menu.",
           "",
           `Page title: ${site.title}`,
           ...(site.currency ? [`Currency code: ${site.currency}`] : []),
-          "Categories (id | tab › category | number of items | a few items with their raw prices):",
-          ...categories.map(
-            (category) =>
-              `${category.id} | ${category.name} | ${category.dishes.length} | ${category.dishes
-                .slice(0, SAMPLE_DISHES_PER_CATEGORY)
-                .map((dish) => `${dish.name} (${dish.price})`)
-                .join("; ")}`,
-          ),
+          "Categories (id | tab › category), each followed by its items (id | name | raw price | details):",
+          ...categories.flatMap((category) => [
+            `${category.id} | ${category.name}`,
+            ...category.dishes.map(({ id, dish }) =>
+              [
+                `  ${id}`,
+                dish.name,
+                dish.price,
+                ...(dish.details.length > 0
+                  ? [dish.details.join(" · ").slice(0, MAX_SITE_DETAILS_LENGTH)]
+                  : []),
+              ].join(" | "),
+            ),
+          ]),
         ].join("\n"),
       },
     ],
@@ -223,29 +305,50 @@ async function describeSiteMenu(
   if (!input) return undefined;
   const divisor = input.priceDivisor === 100 ? 100 : 1;
   const currency = text(input.currencyLabel) ?? site.currency ?? "";
-  const parts = new Map<string, MenuPart>();
-  const names = new Map<string, string>();
-  if (Array.isArray(input.categories)) {
-    for (const entry of input.categories) {
-      if (!isRecord(entry)) continue;
-      const id = text(entry.id);
-      const part = asPart(entry.part);
-      const name = text(entry.name);
-      if (id && part) parts.set(id, part);
-      if (id && name) names.set(id, name);
+  const sorted = new Map<string, { part: MenuPart; name?: string; alcoholic: boolean }>();
+  for (const entry of list(input.categories)) {
+    if (!isRecord(entry)) continue;
+    const id = text(entry.id);
+    const part = asPart(entry.part);
+    const name = text(entry.name);
+    if (id && part) {
+      sorted.set(id, { part, ...(name ? { name } : {}), alcoholic: entry.alcoholic === true });
     }
+  }
+  const ids = (value: unknown) => new Set(list(value).map(text).filter(Boolean));
+  const suits = ids(input.suits);
+  const greatToTry = ids(input.greatToTry);
+  const special = ids(input.special);
+  const alcoholicItems = ids(input.alcoholicItems);
+  const allergens = new Map<string, string[]>();
+  for (const entry of list(input.allergens)) {
+    if (!isRecord(entry)) continue;
+    const id = text(entry.id);
+    const names = strings(entry.allergens);
+    if (id && names.length > 0) allergens.set(id, names);
   }
   return {
     place: asPlace(input.place),
-    items: categories.flatMap((category) =>
-      category.dishes.map((dish) => ({
-        name: dish.name,
-        price: formatPrice(dish.price, divisor, currency),
-        ...(dish.details.length > 0 ? { details: dish.details.join(" · ") } : {}),
-        category: names.get(category.id) ?? dish.category ?? dish.tab ?? site.title,
-        part: parts.get(category.id) ?? "food",
-      })),
-    ),
+    items: categories.flatMap((category) => {
+      const sort = sorted.get(category.id);
+      return category.dishes.map(({ id, dish }): MenuItem => {
+        const part = sort?.part ?? "food";
+        return {
+          name: dish.name,
+          price: formatPrice(dish.price, divisor, currency),
+          ...(dish.details.length > 0 ? { details: dish.details.join(" · ") } : {}),
+          category: sort?.name ?? dish.category ?? dish.tab ?? site.title,
+          part,
+          ...judgement({
+            alcoholic: part === "drinks" && (sort?.alcoholic === true || alcoholicItems.has(id)),
+            suits: suits.has(id),
+            greatToTry: greatToTry.has(id),
+            special: special.has(id),
+            allergens: allergens.get(id) ?? [],
+          }),
+        };
+      });
+    }),
     missing: site.missing,
   };
 }
@@ -255,7 +358,7 @@ function siteCategories(dishes: SiteDish[]): SiteCategory[] {
   for (const dish of dishes) {
     const name = [dish.tab, dish.category].filter(Boolean).join(" › ") || "Menu";
     const category = categories.get(name) ?? { id: `c${categories.size + 1}`, name, dishes: [] };
-    category.dishes.push(dish);
+    category.dishes.push({ id: `i${dishes.indexOf(dish) + 1}`, dish });
     categories.set(name, category);
   }
   return [...categories.values()];
@@ -265,10 +368,10 @@ async function extractMenu(
   ai: AiProvider,
   content: AiContent[],
   missing: string[],
-  languageCode: string | null,
+  system: string,
 ): Promise<Menu | undefined> {
   const response = await ai.respond({
-    system: readingSystemPrompt(languageCode),
+    system,
     messages: [
       {
         role: "user",
@@ -276,7 +379,7 @@ async function extractMenu(
           ...content,
           {
             type: "text",
-            text: "Save every item on this menu with read_menu, or call menu_unreadable if you can't read it.",
+            text: "Save every item on this menu and judge it for the User with read_menu, or call menu_unreadable if you can't read it.",
           },
         ],
       },
@@ -296,7 +399,20 @@ async function extractMenu(
       const price = text(item.price);
       const details = text(item.details);
       return [
-        { name, ...(price ? { price } : {}), ...(details ? { details } : {}), category, part },
+        {
+          name,
+          ...(price ? { price } : {}),
+          ...(details ? { details } : {}),
+          category,
+          part,
+          ...judgement({
+            alcoholic: part === "drinks" && item.alcoholic === true,
+            suits: item.suits === true,
+            greatToTry: item.greatToTry === true,
+            special: item.special === true,
+            allergens: strings(item.allergens),
+          }),
+        },
       ];
     });
   });
@@ -304,14 +420,23 @@ async function extractMenu(
   return { place: asPlace(input.place), items, missing };
 }
 
-function readingSystemPrompt(languageCode: string | null): string {
+function readingSystemPrompt(profile: FoodProfile, languageCode: string | null): string {
   const language = languageName(languageCode);
   return [
     "You read restaurant menus for Weekends, a Telegram bot that helps people decide what to order.",
     "Always answer by calling one of the tools you are given, never with plain text.",
-    `Keep item names and prices exactly as the menu writes them. Write everything else (the place's kind and cuisine, category names, item details) in ${language}.`,
-    "Skip entries that aren't items, like a heading repeated as an item.",
-    "Include every item: don't skip, merge or summarise items.",
+    `Keep item names exactly as the menu writes them. Write the place's kind and cuisine and the category names in ${language}.`,
+    pureLanguageRule(language),
+    "Include every item once: don't skip, merge or summarise items, and skip entries that aren't items, like a heading repeated as an item.",
+    "Menus often mark items with symbols explained in a legend (vegetarian, spicy, chef's tip, contains nuts). Use a legend when the menu shows one; never guess what an unexplained symbol means.",
+    "",
+    "How to judge items for the User:",
+    "- suits: the items the User would most likely enjoy, about a quarter of each part of the menu at most. Never an item that breaks a rule.",
+    "- greatToTry: 1 to 3 items across the whole menu, never the same as suits.",
+    "- allergens: mark every item that probably contains one of the User's allergies, even when the menu doesn't say so (e.g. pesto usually has nuts).",
+    ...pickingRules(profile),
+    "",
+    profileText(profile),
   ].join("\n");
 }
 
@@ -349,4 +474,28 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function strings(value: unknown): string[] {
+  return list(value).flatMap((entry) => text(entry) ?? []);
+}
+
+function judgement({
+  alcoholic,
+  suits,
+  greatToTry,
+  special,
+  allergens,
+}: Required<ItemJudgement>): ItemJudgement {
+  return {
+    ...(alcoholic ? { alcoholic } : {}),
+    ...(suits && allergens.length === 0 ? { suits } : {}),
+    ...(greatToTry && !suits && allergens.length === 0 ? { greatToTry } : {}),
+    ...(special ? { special } : {}),
+    ...(allergens.length > 0 ? { allergens } : {}),
+  };
 }

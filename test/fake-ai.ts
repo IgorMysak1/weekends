@@ -1,5 +1,6 @@
 import type { AiProvider, AiRequest, AiResponse, AiToolCall } from "../src/ai-provider.js";
 import { MENU_RECEIVED_TOOL, RECOMMEND_FROM_MENU_TOOL } from "../src/menu-received-tool.js";
+import { DESCRIBE_ITEMS_TOOL } from "../src/menu-preparation.js";
 import { DESCRIBE_MENU_TOOL, MENU_UNREADABLE_TOOL, READ_MENU_TOOL } from "../src/menu-reading.js";
 import { RECOMMENDATION_TOOL } from "../src/recommendation-prompt.js";
 
@@ -71,6 +72,10 @@ export function readsMenu(input: Record<string, unknown>): AiResponse {
 
 export function describesMenu(input: Record<string, unknown>): AiResponse {
   return callsTool(DESCRIBE_MENU_TOOL.name, input);
+}
+
+export function describesItems(items: Record<string, unknown>[]): AiResponse {
+  return callsTool(DESCRIBE_ITEMS_TOOL.name, { items });
 }
 
 export function recommends(input: Record<string, unknown>): AiResponse {

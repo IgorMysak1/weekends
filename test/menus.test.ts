@@ -4,6 +4,7 @@ import { findActiveMenuSession } from "../src/menu-sessions.js";
 import { findOrCreateUser } from "../src/users.js";
 import { testDatabase } from "./database.js";
 import {
+  describesItems,
   describesMenu,
   menuLink,
   menuUnreadable,
@@ -48,35 +49,57 @@ const oasisMenu = {
           name: "Original Shawarma",
           price: "190 CZK",
           details: "Meat, dressing, pickles in a tortilla",
+          suits: true,
         },
         { name: "Shawarma with Fries", price: "230 CZK" },
-        { name: "Shawarma Menu", price: "260 CZK" },
-        { name: "Mega Shawarma", price: "280 CZK" },
+        { name: "Mega Shawarma", price: "280 CZK", special: true },
       ],
     },
-    { name: "Grill", part: "food", items: [{ name: "Shish Taouk Plate", price: "290 CZK" }] },
-    { name: "Drinks", part: "drinks", items: [{ name: "Ayran", price: "60 CZK" }] },
+    {
+      name: "Grill",
+      part: "food",
+      items: [{ name: "Shish Taouk Plate", price: "290 CZK", greatToTry: true }],
+    },
+    {
+      name: "Drinks",
+      part: "drinks",
+      items: [
+        { name: "Ayran", price: "60 CZK", suits: true },
+        { name: "Pilsner Urquell", price: "70 CZK", alcoholic: true },
+      ],
+    },
+    {
+      name: "Desserts",
+      part: "sweets",
+      items: [
+        {
+          name: "Baklava",
+          price: "90 CZK",
+          details: "Filo, pistachios, syrup",
+          allergens: ["tree nuts"],
+          suits: true,
+        },
+      ],
+    },
   ],
 };
 
-const overviewHint =
-  "<i>Tap a button for my picks, or just tell me what you're in the mood for.</i>";
+const oasisDescriptions = describesItems([
+  { id: "i1", description: "A spiced meat wrap", note: "Grilled and juicy, like you like it" },
+  { id: "i7", description: "Layered pastry with pistachios" },
+]);
 
-const oasisFoodOverview = [
-  "📍 You're at <b>Oasis Prague</b>",
-  "Restaurant · Middle Eastern",
+const oasisSummary = [
+  "📍 Restaurant: <b>Oasis Prague</b> · Middle Eastern",
   "",
-  "<b>🍽 Food</b> · 5 items",
-  "<blockquote expandable><b>Shawarma</b> · 4",
-  "• Original Shawarma · 190 CZK",
-  "• Shawarma with Fries · 230 CZK",
-  "• Shawarma Menu · 260 CZK",
-  "  …and 1 more",
+  "On the menu:",
+  "• 4 dishes (1 suits you)",
+  "• 1 non-alcoholic · 1 alcoholic drink (1 suits you)",
+  "• 1 dessert",
+  "💰 Dishes: 190–290 CZK",
+  "⚠️ 1 item may contain your allergens: tree nuts",
   "",
-  "<b>Grill</b> · 1",
-  "• Shish Taouk Plate · 290 CZK</blockquote>",
-  "",
-  overviewHint,
+  "<i>Tap a button, or just tell me what you'd like.</i>",
 ].join("\n");
 
 async function annsUserId() {
@@ -88,66 +111,76 @@ async function givenAnnsFoodProfile(changes: FoodProfileChanges) {
   await updateFoodProfile(testDatabase(), await annsUserId(), changes);
 }
 
-function buttonData(bot: ReturnType<typeof createTestBot>) {
-  const last = bot.calls.filter((call) => call.method === "sendMessage").at(-1);
-  return buttonsOf(last).map((button) => [button.text, button.callback_data]);
+function lastMessage(bot: ReturnType<typeof createTestBot>) {
+  return bot.calls.filter((call) => call.method === "sendMessage").at(-1);
 }
 
-describe("Menu → overview", () => {
-  it("answers a menu photo with the place and the food on its menu, collapsed", async () => {
+function buttonData(bot: ReturnType<typeof createTestBot>) {
+  return buttonsOf(lastMessage(bot)).map((button) => [button.text, button.callback_data]);
+}
+
+async function botWithOasisMenu(...script: Parameters<typeof scriptedAi>) {
+  const ai = scriptedAi(readsMenu(oasisMenu), oasisDescriptions, ...script);
+  const bot = createTestBot({ ai });
+  await bot.sendUpdate(photoUpdate(englishAnn));
+  await bot.settle();
+  const session = await findActiveMenuSession(testDatabase(), await annsUserId());
+  return { ai, bot, sessionId: session?.id };
+}
+
+async function botWithMenu(
+  menu: Record<string, unknown>,
+  ...script: Parameters<typeof scriptedAi>
+) {
+  const bot = createTestBot({ ai: scriptedAi(readsMenu(menu), ...script) });
+  await bot.sendUpdate(photoUpdate(englishAnn));
+  await bot.settle();
+  const session = await findActiveMenuSession(testDatabase(), await annsUserId());
+  return { bot, sessionId: session?.id };
+}
+
+describe("Menu → summary", () => {
+  it("answers a menu photo with a short summary of the place and its menu", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const ai = scriptedAi(readsMenu(oasisMenu));
-    const bot = createTestBot({ ai });
+    const { ai, bot, sessionId } = await botWithOasisMenu();
 
-    await bot.sendUpdate(photoUpdate(englishAnn, { fileId: "menu-photo" }));
-
-    expect(sentTexts(bot)).toEqual([oasisFoodOverview]);
+    expect(sentTexts(bot)).toEqual([oasisSummary]);
     expect(ai.requests[0]?.messages[0]?.content).toContainEqual({
       type: "image",
       mediaType: "image/jpeg",
-      data: Buffer.from("file:menu-photo").toString("base64"),
+      data: Buffer.from("file:photo-file").toString("base64"),
     });
     expect(ai.requests[0]?.tools.map((tool) => tool.name)).toEqual([
       "read_menu",
       "menu_unreadable",
     ]);
-    const session = await findActiveMenuSession(testDatabase(), await annsUserId());
+    expect(ai.requests[0]?.system).toContain('"favoriteFoods": [\n    "sushi"\n  ]');
     expect(buttonData(bot)).toEqual([
-      ["🍽 Recommend food", `menu:recommend:${session?.id}:food`],
-      ["🍹 Recommend drinks", `menu:recommend:${session?.id}:drinks`],
-      ["📋 Show drinks", `menu:show:${session?.id}:drinks`],
+      ["📋 Show full menu", `menu:full:${sessionId}:1`],
+      ["✨ What suits me", `menu:suits:${sessionId}:1`],
     ]);
   });
 
-  it("shows another part of the menu from its button, without asking the AI again", async () => {
+  it("counts only non-alcoholic drinks for a User who doesn't drink", async () => {
+    await givenAnnsFoodProfile({
+      ...completeProfile,
+      drinks: { alcohol: false, preferences: "tea" },
+    });
+    const { bot } = await botWithOasisMenu();
+
+    expect(sentTexts(bot)[0]).toContain("• 1 non-alcoholic drink (1 suits you)\n");
+  });
+
+  it("never counts an item with the User's allergens as suiting them", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const ai = scriptedAi(readsMenu(oasisMenu));
-    const bot = createTestBot({ ai });
-    await bot.sendUpdate(photoUpdate(englishAnn));
-    const session = await findActiveMenuSession(testDatabase(), await annsUserId());
+    const { bot } = await botWithOasisMenu();
 
-    await bot.sendUpdate(buttonTapUpdate(`menu:show:${session?.id}:drinks`, englishAnn));
-
-    expect(ai.requests).toHaveLength(1);
-    expect(sentTexts(bot).at(-1)).toBe(
-      [
-        "<b>🍹 Drinks</b> · 1 item",
-        "<blockquote expandable><b>Drinks</b> · 1",
-        "• Ayran · 60 CZK</blockquote>",
-        "",
-        overviewHint,
-      ].join("\n"),
-    );
-    expect(buttonData(bot).map(([text]) => text)).toEqual([
-      "🍽 Recommend food",
-      "🍹 Recommend drinks",
-      "📋 Show food",
-    ]);
+    expect(sentTexts(bot)[0]).toContain("• 1 dessert\n");
   });
 
   it("collects an album into one Menu Session and reads all its photos at once", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const ai = scriptedAi(readsMenu(oasisMenu));
+    const ai = scriptedAi(readsMenu(oasisMenu), oasisDescriptions);
     const bot = createTestBot({ ai });
 
     await bot.sendUpdate(photoUpdate(englishAnn, { fileId: "page-1", mediaGroupId: "album" }));
@@ -155,7 +188,7 @@ describe("Menu → overview", () => {
     await bot.sendUpdate(photoUpdate(englishAnn, { fileId: "page-3", mediaGroupId: "album" }));
     await bot.settle();
 
-    expect(sentTexts(bot)).toEqual([oasisFoodOverview]);
+    expect(sentTexts(bot)).toEqual([oasisSummary]);
     const content = ai.requests[0]?.messages[0]?.content;
     const images = (Array.isArray(content) ? content : [])
       .filter((part) => part.type === "image")
@@ -163,7 +196,7 @@ describe("Menu → overview", () => {
     expect(images).toEqual(["file:page-1", "file:page-2", "file:page-3"]);
   });
 
-  it("reads every tab of a menu site and lets the AI only describe it", async () => {
+  it("reads every tab of a menu site and lets the AI sort and judge its items", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const link = "https://menu.example.com/en/section:food";
     const sections = [
@@ -190,7 +223,9 @@ describe("Menu → overview", () => {
           { id: "c1", name: "Mains", part: "food" },
           { id: "c2", name: "Tea", part: "drinks" },
         ],
+        suits: ["i1"],
       }),
+      describesItems([]),
     );
     const bot = createTestBot({
       ai,
@@ -205,35 +240,34 @@ describe("Menu → overview", () => {
     });
 
     await bot.sendUpdate(textUpdate(link, englishAnn));
+    await bot.settle();
 
     expect(bot.fetchedPages.toSorted()).toEqual([
       "https://menu.example.com/en/section:drinks",
       link,
       "https://menu.example.com/en/section:wine",
     ]);
-    expect(ai.requests[1]?.messages[0]?.content).toEqual(
+    expect(ai.requests[1]?.messages[0]?.content).toContain(
       [
-        "The menu was read from a restaurant's website. Describe the place and sort every category into a part of the menu by calling describe_menu.",
-        "",
-        "Page title: Thai Corner",
-        "Currency code: THB",
-        "Categories (id | tab › category | number of items | a few items with their raw prices):",
-        "c1 | FOOD › MAINS | 1 | Pad thai (12000)",
-        "c2 | DRINKS › TEA | 1 | Thai iced tea (3000)",
+        "Categories (id | tab › category), each followed by its items (id | name | raw price | details):",
+        "c1 | FOOD › MAINS",
+        "  i1 | Pad thai | 12000",
+        "c2 | DRINKS › TEA",
+        "  i2 | Thai iced tea | 3000",
       ].join("\n"),
     );
     expect(sentTexts(bot)).toEqual([
       [
-        "📍 You're at <b>Thai Corner</b>",
-        "Restaurant · Thai",
+        "📍 Restaurant: <b>Thai Corner</b> · Thai",
         "",
         "⚠️ I couldn't open these parts of the menu: WINE.",
         "",
-        "<b>🍽 Food</b> · 1 item",
-        "<blockquote expandable><b>Mains</b> · 1",
-        "• Pad thai · 120 ฿</blockquote>",
+        "On the menu:",
+        "• 1 dish (1 suits you)",
+        "• 1 drink",
+        "💰 Dishes: 120 ฿",
         "",
-        overviewHint,
+        "<i>Tap a button, or just tell me what you'd like.</i>",
       ].join("\n"),
     ]);
   });
@@ -257,7 +291,8 @@ describe("Menu → overview", () => {
       })}</script>`;
     const ai = scriptedAi(
       menuLink(link),
-      describesMenu({ place: {}, priceDivisor: 1, categories: [] }),
+      describesMenu({ place: {}, priceDivisor: 1, categories: [], suits: [] }),
+      describesItems([]),
     );
     const bot = createTestBot({
       ai,
@@ -269,6 +304,7 @@ describe("Menu → overview", () => {
     });
 
     await bot.sendUpdate(textUpdate(link, englishAnn));
+    await bot.settle();
 
     expect(
       bot.fetchedPages.filter((url) => url === "https://menu.example.com/en/section:food"),
@@ -298,11 +334,18 @@ describe("Menu → overview", () => {
 
   it("closes the previous Menu Session when a new Menu arrives", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const ai = scriptedAi(readsMenu(oasisMenu), readsMenu(oasisMenu));
+    const ai = scriptedAi(
+      readsMenu(oasisMenu),
+      oasisDescriptions,
+      readsMenu(oasisMenu),
+      oasisDescriptions,
+    );
     const bot = createTestBot({ ai });
 
     await bot.sendUpdate(photoUpdate(englishAnn, { fileId: "first-menu" }));
+    await bot.settle();
     await bot.sendUpdate(photoUpdate(englishAnn, { fileId: "second-menu" }));
+    await bot.settle();
 
     const sessions = await testDatabase().query.menuSessions.findMany({
       orderBy: (session, { asc }) => asc(session.id),
@@ -322,165 +365,230 @@ describe("Menu → overview", () => {
   });
 });
 
-const pick = (name: string, price: string) => ({
-  name,
-  price,
-  details: `${name} details`,
-  why: `${name} suits you`,
-});
-
-async function botWithOasisMenu(...script: Parameters<typeof scriptedAi>) {
-  const ai = scriptedAi(readsMenu(oasisMenu), ...script);
-  const bot = createTestBot({ ai });
-  await bot.sendUpdate(photoUpdate(englishAnn));
-  const session = await findActiveMenuSession(testDatabase(), await annsUserId());
-  return { ai, bot, sessionId: session?.id };
+function longCategory(name: string) {
+  return {
+    name,
+    part: "food",
+    items: Array.from({ length: 12 }, (_, index) => ({
+      name: `${name} dish ${index + 1}`,
+      price: "100 Kč",
+      details: "A long description of the dish ".repeat(4),
+    })),
+  };
 }
 
-describe("Recommendation", () => {
-  it("recommends food from its button, showing 3 picks and collapsing the rest", async () => {
+describe("Full menu", () => {
+  it("shows every item with its description and only the notes worth having", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const { ai, bot, sessionId } = await botWithOasisMenu(
-      recommends({
-        sections: [
-          {
-            part: "food",
-            picks: [
-              {
-                ...pick("Original Shawarma", "190 CZK"),
-                similar: "Mega Shawarma (280 CZK): bigger, with cheese",
-              },
-              pick("Shish Taouk Plate", "290 CZK"),
-              pick("Shawarma Menu", "260 CZK"),
-              pick("Shawarma with Fries", "230 CZK"),
-            ],
-          },
-        ],
-        greatToTry: [pick("Mega Shawarma", "280 CZK")],
-        watchOut: [{ name: "Mushroom Soup", reason: "mushrooms" }],
-      }),
-    );
+    const { ai, bot, sessionId } = await botWithOasisMenu();
 
-    await bot.sendUpdate(buttonTapUpdate(`menu:recommend:${sessionId}:food`, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate(`menu:full:${sessionId}:1`, englishAnn));
 
-    const request = ai.requests[1];
-    expect(request?.system).toContain("Favourite foods describe the User's taste");
-    expect(request?.system).toContain("Allergies never appear in the picks");
-    expect(request?.messages[0]?.content).toContain(
-      "The User asks what food (savoury dishes) to order.",
-    );
-    expect(request?.messages[0]?.content).toContain(
-      "- Original Shawarma | 190 CZK | Meat, dressing, pickles in a tortilla",
+    expect(ai.requests[1]?.messages[0]?.content).toContain(
+      "i1 | Shawarma | Original Shawarma | 190 CZK | Meat, dressing, pickles in a tortilla | suits",
     );
     expect(sentTexts(bot).at(-1)).toBe(
       [
-        "<b>🍽 Food</b>",
+        "📋 <b>Full menu</b>",
         "",
+        "<b>🍽 FOOD</b>",
+        "",
+        "<b><u>Shawarma</u></b>",
         "<b>Original Shawarma</b> · 190 CZK",
-        "Original Shawarma details",
-        "💡 Original Shawarma suits you",
-        "↔️ Similar: Mega Shawarma (280 CZK): bigger, with cheese",
-        "",
-        "<b>Shish Taouk Plate</b> · 290 CZK",
-        "Shish Taouk Plate details",
-        "💡 Shish Taouk Plate suits you",
-        "",
-        "<b>Shawarma Menu</b> · 260 CZK",
-        "Shawarma Menu details",
-        "💡 Shawarma Menu suits you",
-        "",
-        "<blockquote expandable><b>1 more pick</b>",
+        "A spiced meat wrap",
+        "👍 Grilled and juicy, like you like it",
         "",
         "<b>Shawarma with Fries</b> · 230 CZK",
-        "Shawarma with Fries details",
-        "💡 Shawarma with Fries suits you</blockquote>",
-        "",
-        "<b>🎲 Great to try</b>",
         "",
         "<b>Mega Shawarma</b> · 280 CZK",
-        "Mega Shawarma details",
-        "💡 Mega Shawarma suits you",
+        "⭐ House special",
         "",
-        "<blockquote expandable><b>⚠️ Watch out</b> (1)",
-        "• <b>Mushroom Soup</b>: mushrooms</blockquote>",
+        "<b><u>Grill</u></b>",
+        "<b>Shish Taouk Plate</b> · 290 CZK",
+        "🎲 Worth trying",
+        "",
+        "<b>🍹 DRINKS</b>",
+        "",
+        "<b><u>Drinks</u></b>",
+        "<b>Ayran</b> · 60 CZK",
+        "👍 Suits your taste",
+        "",
+        "<b>Pilsner Urquell</b> · 70 CZK",
+        "",
+        "<b>🍰 SWEETS</b>",
+        "",
+        "<b><u>Desserts</u></b>",
+        "<b>Baklava</b> · 90 CZK",
+        "Layered pastry with pistachios",
+        "⚠️ May contain: tree nuts",
       ].join("\n"),
     );
+    expect(buttonData(bot)).toEqual([["✨ What suits me", `menu:suits:${sessionId}:1`]]);
+    expect(bot.calls.map((call) => call.method)).toContain("editMessageReplyMarkup");
+    expect(ai.requests).toHaveLength(2);
   });
 
-  it("asks the User to confirm with the staff when they have allergies", async () => {
-    await givenAnnsFoodProfile({ ...completeProfile, allergies: ["peanuts"] });
-    const { bot, sessionId } = await botWithOasisMenu(
-      recommends({ sections: [{ part: "drinks", picks: [pick("Ayran", "60 CZK")] }] }),
+  it("splits a long menu into pages between categories", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { bot, sessionId } = await botWithMenu(
+      { place: {}, categories: ["Starters", "Soups", "Mains", "Grill"].map(longCategory) },
+      describesItems([]),
     );
 
-    await bot.sendUpdate(buttonTapUpdate(`menu:recommend:${sessionId}:drinks`, englishAnn));
+    const pages: string[] = [];
+    let next: string | undefined = `menu:full:${sessionId}:1`;
+    while (next) {
+      await bot.sendUpdate(buttonTapUpdate(next, englishAnn));
+      pages.push(String(sentTexts(bot).at(-1)));
+      next = buttonData(bot).find(([text]) => text?.startsWith("📋 Page"))?.[1];
+    }
 
-    expect(sentTexts(bot).at(-1)).toMatch(
-      /<i>⚠️ You have allergies: please confirm the ingredients with the staff before you order.<\/i>$/,
-    );
+    expect(pages.length).toBeGreaterThan(1);
+    for (const [index, page] of pages.entries()) {
+      expect(page.startsWith(`📋 <b>Full menu</b> · ${index + 1}/${pages.length}\n\n<b>`)).toBe(
+        true,
+      );
+      expect(page.length).toBeLessThanOrEqual(3800);
+    }
+    const names = [...pages.join("").matchAll(/<b>(\w+ dish \d+)<\/b>/g)].map((match) => match[1]);
+    expect(names).toHaveLength(48);
+    expect(new Set(names).size).toBe(48);
+    expect(pages.slice(1).every((page) => /^.+\n\n<b><u>/.test(page))).toBe(true);
+    expect(buttonData(bot)).toEqual([["✨ What suits me", `menu:suits:${sessionId}:1`]]);
   });
 
-  it("never shows a dish from watch out among the picks, whatever the AI says", async () => {
+  it("prepares the menu when its button is tapped before it's ready", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { bot, sessionId } = await botWithMenu(
+      oasisMenu,
+      new Error("Claude is busy"),
+      oasisDescriptions,
+    );
+
+    await bot.sendUpdate(buttonTapUpdate(`menu:full:${sessionId}:1`, englishAnn));
+
+    expect(sentTexts(bot).slice(1)).toEqual([
+      "⏳ Preparing the menu, a few more seconds…",
+      expect.stringContaining("A spiced meat wrap"),
+    ]);
+  });
+});
+
+describe("What suits me", () => {
+  it("lists what suits the User by part, then what's great to try", async () => {
     await givenAnnsFoodProfile({ ...completeProfile, allergies: ["tree nuts"] });
-    const { bot, sessionId } = await botWithOasisMenu(
-      recommends({
-        sections: [
-          { part: "food", picks: [pick("Chicken Kabsa", "250 CZK"), pick("Koshari", "200 CZK")] },
-        ],
-        greatToTry: [{ ...pick("Lamb Mansaf", "290 CZK"), details: "-" }],
-        watchOut: [
-          { name: "chicken kabsa", reason: "roasted nuts" },
-          { name: "Lamb Mansaf", reason: "roasted nuts" },
-        ],
-      }),
+    const { bot, sessionId } = await botWithOasisMenu();
+
+    await bot.sendUpdate(buttonTapUpdate(`menu:suits:${sessionId}:1`, englishAnn));
+
+    expect(sentTexts(bot).at(-1)).toBe(
+      [
+        "✨ <b>What suits you</b>",
+        "",
+        "<b>🍽 FOOD</b>",
+        "",
+        "<b>Original Shawarma</b> · 190 CZK",
+        "A spiced meat wrap",
+        "👍 Grilled and juicy, like you like it",
+        "",
+        "<b>🍹 DRINKS</b>",
+        "",
+        "<b>Ayran</b> · 60 CZK",
+        "👍 Suits your taste",
+        "",
+        "<b>🎲 GREAT TO TRY</b>",
+        "",
+        "<b>Shish Taouk Plate</b> · 290 CZK",
+        "🎲 Worth trying",
+        "",
+        "<i>⚠️ You have allergies: please confirm the ingredients with the staff before you order.</i>",
+      ].join("\n"),
+    );
+    expect(buttonData(bot)).toEqual([["📋 Show full menu", `menu:full:${sessionId}:1`]]);
+  });
+
+  it("says so honestly when nothing suits the User", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { bot, sessionId } = await botWithMenu(
+      {
+        place: {},
+        categories: [{ name: "Soups", part: "food", items: [{ name: "Mushroom Soup" }] }],
+      },
+      describesItems([]),
     );
 
-    await bot.sendUpdate(buttonTapUpdate(`menu:recommend:${sessionId}:food`, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate(`menu:suits:${sessionId}:1`, englishAnn));
 
-    const reply = sentTexts(bot).at(-1);
-    expect(reply).toContain("<b>Koshari</b>");
-    expect(reply).not.toContain("<b>Chicken Kabsa</b> ·");
-    expect(reply).not.toContain("Great to try");
-    expect(reply).toContain("• <b>Lamb Mansaf</b>: roasted nuts");
+    expect(sentTexts(bot).at(-1)).toContain("Nothing on this menu really matches");
   });
 
   it("escapes what the AI writes, so its text can't break the message", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const { bot, sessionId } = await botWithOasisMenu(
-      recommends({
-        sections: [{ part: "food", picks: [{ name: "Fish & <chips>", why: "crispy" }] }],
-      }),
+    const { bot, sessionId } = await botWithMenu(
+      {
+        place: {},
+        categories: [
+          { name: "Mains", part: "food", items: [{ name: "Fish & <chips>", suits: true }] },
+        ],
+      },
+      describesItems([{ id: "i1", description: "Fried <b>cod</b>" }]),
     );
 
-    await bot.sendUpdate(buttonTapUpdate(`menu:recommend:${sessionId}:food`, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate(`menu:suits:${sessionId}:1`, englishAnn));
 
-    expect(sentTexts(bot).at(-1)).toContain("<b>Fish &amp; &lt;chips&gt;</b>");
-  });
-
-  it("answers a wish the User types after sending a menu", async () => {
-    await givenAnnsFoodProfile(completeProfile);
-    const { ai, bot } = await botWithOasisMenu(
-      menuWish("something light, no meat"),
-      recommends({ sections: [{ part: "food", picks: [pick("Falafel Plate", "160 CZK")] }] }),
+    expect(sentTexts(bot).at(-1)).toContain(
+      "<b>Fish &amp; &lt;chips&gt;</b>\nFried &lt;b&gt;cod&lt;/b&gt;",
     );
-
-    await bot.sendUpdate(textUpdate("I want something light, no meat", englishAnn));
-
-    expect(ai.requests[1]?.tools.map((tool) => tool.name)).toContain("recommend_from_menu");
-    expect(ai.requests[1]?.system).toContain("The User is looking at a menu from Oasis Prague");
-    expect(ai.requests[2]?.messages[0]?.content).toContain(
-      'The User says: "something light, no meat".',
-    );
-    expect(sentTexts(bot).at(-1)).toContain("<b>Falafel Plate</b> · 160 CZK");
   });
 
   it("says the menu is gone when its button belongs to no menu of the User", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const bot = createTestBot();
 
+    await bot.sendUpdate(buttonTapUpdate("menu:suits:999:1", englishAnn));
     await bot.sendUpdate(buttonTapUpdate("menu:recommend:999:food", englishAnn));
 
-    expect(sentTexts(bot)).toEqual([expect.stringContaining("I don't have this menu anymore")]);
+    expect(sentTexts(bot)).toEqual([
+      expect.stringContaining("I don't have this menu anymore"),
+      expect.stringContaining("I don't have this menu anymore"),
+    ]);
+  });
+});
+
+describe("A typed wish", () => {
+  it("answers it with real items from the menu, in the same format", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { ai, bot } = await botWithOasisMenu(
+      menuWish("something to drink"),
+      recommends({
+        picks: [
+          { name: "ayran", why: "Cold and salty, great with grill" },
+          { name: "Lemonade", why: "Not on the menu" },
+          { name: "Baklava", why: "Has nuts" },
+        ],
+        greatToTry: [{ name: "Pilsner Urquell", why: "A Czech classic" }],
+      }),
+    );
+
+    await bot.sendUpdate(textUpdate("Something to drink?", englishAnn));
+
+    expect(ai.requests[2]?.tools.map((tool) => tool.name)).toContain("recommend_from_menu");
+    expect(ai.requests[2]?.system).toContain("The User is looking at a menu from Oasis Prague");
+    expect(ai.requests[3]?.messages[0]?.content).toContain('The User says: "something to drink".');
+    expect(ai.requests[3]?.messages[0]?.content).toContain(
+      "- Baklava | 90 CZK | Filo, pistachios, syrup | (may contain: tree nuts)",
+    );
+    expect(sentTexts(bot).at(-1)).toBe(
+      [
+        "<b>Ayran</b> · 60 CZK",
+        "💡 Cold and salty, great with grill",
+        "",
+        "<b>🎲 Great to try</b>",
+        "",
+        "<b>Pilsner Urquell</b> · 70 CZK",
+        "🎲 A Czech classic",
+      ].join("\n"),
+    );
   });
 });
 
@@ -490,9 +598,10 @@ describe("Menu during Onboarding", () => {
   it("saves a Menu as pending and shows it once the Food Profile is complete", async () => {
     await givenAnnsFoodProfile(almostCompleteProfile);
     const ai = scriptedAi(
-      saveProfile({ drinks: { alcohol: false, preferences: "green tea" } }),
+      saveProfile({ drinks: { alcohol: true, preferences: "craft beer" } }),
       says("Thanks!"),
       readsMenu(oasisMenu),
+      oasisDescriptions,
     );
     const bot = createTestBot({ ai });
 
@@ -501,12 +610,13 @@ describe("Menu during Onboarding", () => {
     expect(sentTexts(bot)).toEqual([expect.stringContaining("Got your menu!")]);
     expect(ai.requests).toEqual([]);
 
-    await bot.sendUpdate(textUpdate("No alcohol, green tea", englishAnn));
+    await bot.sendUpdate(textUpdate("Beer, craft please", englishAnn));
+    await bot.settle();
 
     expect(sentTexts(bot)).toEqual([
       expect.stringContaining("Got your menu!"),
       expect.stringContaining("Your Food Profile is ready!"),
-      oasisFoodOverview,
+      oasisSummary,
     ]);
     expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
       pending: false,

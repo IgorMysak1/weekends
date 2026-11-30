@@ -38,6 +38,14 @@ _Avoid_: Card, list
 The conversation about one **Menu**. Sending a new **Menu** starts a new Menu Session, and a **User** has at most one active session.
 _Avoid_: Chat, thread
 
+**Menu Summary**:
+The short first answer to a **Menu**: the place and its cuisine, how many dishes, drinks and desserts it has and how many of them suit the **User**, the price range, and how many items may contain their **Allergies**.
+_Avoid_: Overview, preview
+
+**Full Menu**:
+Every item of a **Menu** in the menu's order, with its original name, price and a description in the **User**'s language, sent in pages when it's long. Only items worth it get a short note (suits you, great to try, house special), and every item that may contain an **Allergy** is marked.
+_Avoid_: Menu list, catalogue
+
 **Recommendation**:
-The bot's picks from a **Menu** for food, drinks or sweets (or for whatever the **User** says they're in the mood for), based on their **Food Profile**. Each pick has its price, what's in it, why it fits and similar dishes; there are also "great to try" dishes, warnings about dishes that may contain **Allergies** or **Avoided Foods**, and an honest verdict when nothing fits.
+The items from a **Menu** that suit the **User**'s **Food Profile**, grouped into food, drinks and desserts, plus a few that are "great to try", in the same format as the **Full Menu**. A **User** can also type a wish ("something light") and get picks for it. An item with one of the **User**'s **Allergies** is never recommended.
 _Avoid_: Suggestion, proposal

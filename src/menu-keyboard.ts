@@ -1,21 +1,32 @@
 import { InlineKeyboard } from "grammy";
-import { type Menu, partsWithItems, type ShownMenuPart } from "./menu.js";
 import { messagesFor } from "./messages.js";
 
-export function menuKeyboard(
+export type MenuList = "full" | "suits";
+
+export function summaryKeyboard(sessionId: number, languageCode: string | null): InlineKeyboard {
+  const messages = messagesFor(languageCode).menu;
+  return new InlineKeyboard()
+    .text(messages.fullMenuButton, `menu:full:${sessionId}:1`)
+    .text(messages.suitsButton, `menu:suits:${sessionId}:1`);
+}
+
+export function pageKeyboard(
   sessionId: number,
-  menu: Menu,
-  shownPart: ShownMenuPart,
+  list: MenuList,
+  page: number,
+  total: number,
   languageCode: string | null,
 ): InlineKeyboard {
   const messages = messagesFor(languageCode).menu;
-  const parts = partsWithItems(menu);
   const keyboard = new InlineKeyboard();
-  for (const part of parts) {
-    keyboard.text(messages.recommendButtons[part], `menu:recommend:${sessionId}:${part}`).row();
+  if (page < total) {
+    const next =
+      list === "full"
+        ? messages.nextFullMenuPage(page + 1, total)
+        : messages.nextSuitsPage(page + 1, total);
+    keyboard.text(next, `menu:${list}:${sessionId}:${page + 1}`).row();
   }
-  for (const part of parts.filter((candidate) => candidate !== shownPart)) {
-    keyboard.text(messages.showButtons[part], `menu:show:${sessionId}:${part}`);
-  }
-  return keyboard;
+  return list === "full"
+    ? keyboard.text(messages.suitsButton, `menu:suits:${sessionId}:1`)
+    : keyboard.text(messages.fullMenuButton, `menu:full:${sessionId}:1`);
 }

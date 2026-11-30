@@ -7,7 +7,7 @@ import type {
   SpiceLevel,
 } from "./food-profile.js";
 import { escapeHtml } from "./html.js";
-import type { ShownMenuPart } from "./menu.js";
+import type { MenuPart } from "./menu.js";
 
 type FoodProfileFieldLabel = Exclude<keyof FoodProfile, "dietNote">;
 
@@ -37,21 +37,31 @@ type Translation = {
     unreadableLink: string;
     unreadableFile: string;
     confirmWithStaff: string;
-    youAreAt: string;
-    youAreAtUnknown: string;
-    parts: Record<ShownMenuPart, string>;
-    itemCount: (count: number) => string;
-    nothingInPart: string;
-    moreItems: (count: number) => string;
-    couldNotRead: (names: string) => string;
-    overviewHint: string;
-    recommendButtons: Record<ShownMenuPart, string>;
-    showButtons: Record<ShownMenuPart, string>;
-    greatToTry: string;
-    watchOut: string;
-    morePicks: (count: number) => string;
-    similar: string;
     menuGone: string;
+    couldNotRead: (names: string) => string;
+    placeUnknown: string;
+    parts: Record<MenuPart, string>;
+    inTheMenu: string;
+    dishes: (count: number) => string;
+    desserts: (count: number) => string;
+    drinks: (count: number) => string;
+    nonAlcoholicDrinks: (count: number) => string;
+    drinksSplit: (nonAlcoholic: number, alcoholic: number) => string;
+    suitYou: (count: number) => string;
+    priceRange: (range: string) => string;
+    allergenWarning: (count: number, allergens: string) => string;
+    summaryHint: string;
+    fullMenuButton: string;
+    suitsButton: string;
+    nextFullMenuPage: (page: number, total: number) => string;
+    nextSuitsPage: (page: number, total: number) => string;
+    fullMenuTitle: string;
+    suitsTitle: string;
+    greatToTry: string;
+    preparing: string;
+    nothingSuits: string;
+    mayContain: string;
+    notes: { suits: string; greatToTry: string; special: string };
   };
   foodProfile: {
     heading: string;
@@ -133,25 +143,35 @@ const english: Translation = {
       "😕 I couldn't read that menu. Please send a clearer photo, or a link to the menu 📸",
     confirmWithStaff:
       "<i>⚠️ You have allergies: please confirm the ingredients with the staff before you order.</i>",
-    youAreAt: "📍 You're at",
-    youAreAtUnknown: "📍 Here's the menu",
-    parts: { food: "🍽 Food", drinks: "🍹 Drinks", sweets: "🍰 Sweets" },
-    itemCount: (count) => (count === 1 ? "1 item" : `${count} items`),
-    nothingInPart: "Nothing in this part of the menu.",
-    moreItems: (count) => `…and ${count} more`,
-    couldNotRead: (names) => `⚠️ I couldn't open these parts of the menu: ${names}.`,
-    overviewHint: "<i>Tap a button for my picks, or just tell me what you're in the mood for.</i>",
-    recommendButtons: {
-      food: "🍽 Recommend food",
-      drinks: "🍹 Recommend drinks",
-      sweets: "🍰 Recommend sweets",
-    },
-    showButtons: { food: "📋 Show food", drinks: "📋 Show drinks", sweets: "📋 Show sweets" },
-    greatToTry: "🎲 Great to try",
-    watchOut: "⚠️ Watch out",
-    morePicks: (count) => (count === 1 ? "1 more pick" : `${count} more picks`),
-    similar: "Similar:",
     menuGone: "😕 I don't have this menu anymore. Please send it again 📸",
+    couldNotRead: (names) => `⚠️ I couldn't open these parts of the menu: ${names}.`,
+    placeUnknown: "📍 Here's the menu",
+    parts: { food: "🍽 Food", drinks: "🍹 Drinks", sweets: "🍰 Sweets", other: "📦 Other" },
+    inTheMenu: "On the menu:",
+    dishes: (count) => (count === 1 ? "1 dish" : `${count} dishes`),
+    desserts: (count) => (count === 1 ? "1 dessert" : `${count} desserts`),
+    drinks: (count) => (count === 1 ? "1 drink" : `${count} drinks`),
+    nonAlcoholicDrinks: (count) =>
+      count === 1 ? "1 non-alcoholic drink" : `${count} non-alcoholic drinks`,
+    drinksSplit: (nonAlcoholic, alcoholic) =>
+      `${nonAlcoholic} non-alcoholic · ${alcoholic} alcoholic ${alcoholic === 1 ? "drink" : "drinks"}`,
+    suitYou: (count) => (count === 1 ? "1 suits you" : `${count} suit you`),
+    priceRange: (range) => `💰 Dishes: ${range}`,
+    allergenWarning: (count, allergens) =>
+      `⚠️ ${count === 1 ? "1 item may" : `${count} items may`} contain your allergens: ${allergens}`,
+    summaryHint: "<i>Tap a button, or just tell me what you'd like.</i>",
+    fullMenuButton: "📋 Show full menu",
+    suitsButton: "✨ What suits me",
+    nextFullMenuPage: (page, total) => `📋 Page ${page} of ${total} →`,
+    nextSuitsPage: (page, total) => `✨ More: ${page} of ${total} →`,
+    fullMenuTitle: "📋 <b>Full menu</b>",
+    suitsTitle: "✨ <b>What suits you</b>",
+    greatToTry: "🎲 Great to try",
+    preparing: "⏳ Preparing the menu, a few more seconds…",
+    nothingSuits:
+      "🤔 Nothing on this menu really matches your Food Profile. Have a look at the full menu, or tell me what you'd like.",
+    mayContain: "May contain",
+    notes: { suits: "Suits your taste", greatToTry: "Worth trying", special: "House special" },
   },
   foodProfile: {
     heading: "👤 <b>Your Food Profile</b>",
@@ -241,30 +261,40 @@ const ukrainian: Translation = {
       "😕 Я не зміг прочитати це меню. Надішли, будь ласка, чіткіше фото або посилання на меню 📸",
     confirmWithStaff:
       "<i>⚠️ У тебе є алергії: перед замовленням уточни склад страв в офіціанта.</i>",
-    youAreAt: "📍 Ти в",
-    youAreAtUnknown: "📍 Ось меню",
-    parts: { food: "🍽 Їжа", drinks: "🍹 Напої", sweets: "🍰 Солодке" },
-    itemCount: (count) => `позицій: ${count}`,
-    nothingInPart: "У цій частині меню нічого немає.",
-    moreItems: (count) => `…і ще ${count}`,
-    couldNotRead: (names) => `⚠️ Я не зміг відкрити ці частини меню: ${names}.`,
-    overviewHint:
-      "<i>Натисни кнопку, щоб отримати мої поради, або просто напиши, чого тобі хочеться.</i>",
-    recommendButtons: {
-      food: "🍽 Порадь їжу",
-      drinks: "🍹 Порадь напої",
-      sweets: "🍰 Порадь солодке",
-    },
-    showButtons: {
-      food: "📋 Показати їжу",
-      drinks: "📋 Показати напої",
-      sweets: "📋 Показати солодке",
-    },
-    greatToTry: "🎲 Варто спробувати",
-    watchOut: "⚠️ Обережно",
-    morePicks: (count) => `Ще варіанти: ${count}`,
-    similar: "Схоже:",
     menuGone: "😕 У мене вже немає цього меню. Надішли його, будь ласка, ще раз 📸",
+    couldNotRead: (names) => `⚠️ Я не зміг відкрити ці частини меню: ${names}.`,
+    placeUnknown: "📍 Ось меню",
+    parts: { food: "🍽 Їжа", drinks: "🍹 Напої", sweets: "🍰 Солодке", other: "📦 Інше" },
+    inTheMenu: "У меню:",
+    dishes: (count) => `${count} ${ukrainianPlural(count, "страва", "страви", "страв")}`,
+    desserts: (count) => `${count} ${ukrainianPlural(count, "десерт", "десерти", "десертів")}`,
+    drinks: (count) => `${count} ${ukrainianPlural(count, "напій", "напої", "напоїв")}`,
+    nonAlcoholicDrinks: (count) =>
+      `${count} ${ukrainianPlural(count, "безалкогольний напій", "безалкогольні напої", "безалкогольних напоїв")}`,
+    drinksSplit: (nonAlcoholic, alcoholic) =>
+      `${nonAlcoholic} ${ukrainianPlural(nonAlcoholic, "безалкогольний", "безалкогольні", "безалкогольних")} · ${alcoholic} ${ukrainianPlural(alcoholic, "алкогольний напій", "алкогольні напої", "алкогольних напоїв")}`,
+    suitYou: (count) =>
+      `${count} тобі ${ukrainianPlural(count, "підійде", "підійдуть", "підійдуть")}`,
+    priceRange: (range) => `💰 Страви: ${range}`,
+    allergenWarning: (count, allergens) =>
+      `⚠️ ${count} ${ukrainianPlural(count, "позиція може", "позиції можуть", "позицій можуть")} містити твої алергени: ${allergens}`,
+    summaryHint: "<i>Натисни кнопку або просто напиши, що тобі порадити.</i>",
+    fullMenuButton: "📋 Показати все меню",
+    suitsButton: "✨ Що мені підійде",
+    nextFullMenuPage: (page, total) => `📋 Сторінка ${page} з ${total} →`,
+    nextSuitsPage: (page, total) => `✨ Далі: ${page} з ${total} →`,
+    fullMenuTitle: "📋 <b>Все меню</b>",
+    suitsTitle: "✨ <b>Що тобі підійде</b>",
+    greatToTry: "🎲 Варто спробувати",
+    preparing: "⏳ Готую меню, ще кілька секунд…",
+    nothingSuits:
+      "🤔 У цьому меню немає нічого, що добре пасує твоєму профілю. Переглянь усе меню або напиши, чого тобі хочеться.",
+    mayContain: "Може містити",
+    notes: {
+      suits: "Тобі має сподобатися",
+      greatToTry: "Варто спробувати",
+      special: "Фірмова страва",
+    },
   },
   foodProfile: {
     heading: "👤 <b>Твій харчовий профіль</b>",
@@ -308,4 +338,12 @@ type Language = keyof typeof translations;
 export function messagesFor(languageCode: string | null): Translation {
   const language = languageCode?.split("-")[0]?.toLowerCase();
   return translations[language && language in translations ? (language as Language) : "en"];
+}
+
+function ukrainianPlural(count: number, one: string, few: string, many: string): string {
+  const lastTwo = count % 100;
+  const last = count % 10;
+  if (last === 1 && lastTwo !== 11) return one;
+  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return few;
+  return many;
 }

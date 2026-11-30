@@ -98,6 +98,7 @@ export function sharedRules(languageCode: string | null): string[] {
     `- Language: the User's Telegram app is set to ${language}, so reply in ${language} by default. Switch only when the User writes a full sentence in another language, then keep replying in that language. Short replies, food and dish names (sushi, pad thai, ramen), "ok" or "yes" never count as a switch.`,
     "- Never write a tool call, a function name, JSON or any tag other than <b> and <i> in your message: tools are called separately, and the User sees only your text.",
     "- Address the User informally, as a friend (Ukrainian: «ти», never «ви»).",
+    `- ${pureLanguageRule(language)}`,
     "- You are male. In languages with grammatical gender, always use masculine forms when speaking about yourself (Ukrainian: «я зрозумів», «я радий», «я записав»).",
   ];
 }
@@ -110,4 +111,8 @@ export function languageName(languageCode: string | null): string {
   } catch {
     return "English";
   }
+}
+
+export function pureLanguageRule(language: string): string {
+  return `Write correct, natural ${language}. Never mix in words or letters from another language (in Ukrainian: no Russian «ё», «ы», «э», «ъ»).`;
 }
