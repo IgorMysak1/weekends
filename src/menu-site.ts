@@ -110,11 +110,14 @@ export type SiteDish = Dish & { tab?: string };
 export type SiteMenu = {
   title: string;
   currency?: string;
+  pricesInMinorUnits: boolean;
   currentTab?: string;
   dishes: SiteDish[];
   texts: { name: string; text: string }[];
   missing: string[];
 };
+
+const MINOR_UNIT_PRICE_HOSTS = [/(^|\.)choiceqr\.com$/];
 
 function siteMenu(read: ReadTab[], missing: MissingTab[]): SiteMenu | null {
   const listed = new Set<string>();
@@ -141,6 +144,9 @@ function siteMenu(read: ReadTab[], missing: MissingTab[]): SiteMenu | null {
   return {
     title: first?.page.title ?? "",
     currency: read.map(({ page }) => page.currency).find(Boolean),
+    pricesInMinorUnits: MINOR_UNIT_PRICE_HOSTS.some((host) =>
+      host.test(new URL(first?.url ?? "https://unknown.invalid").hostname),
+    ),
     currentTab: first?.name,
     dishes,
     texts,

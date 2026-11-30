@@ -272,6 +272,42 @@ describe("Menu → summary", () => {
     ]);
   });
 
+  it("reads ChoiceQR prices in minor units, minding typos, and hides prices of zero", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const link = "https://cafe.choiceqr.com/menu/section:menu/breakfasts";
+    const page = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+      place: { currency: "UAH" },
+      categories: [{ _id: "c1", name: "Сніданки" }],
+      menu: [
+        { name: "Омлет", price: 24_500, category: "c1" },
+        { name: "Сніданкова база", price: 0, category: "c1" },
+        { name: "Лимонад манго", price: 105, category: "c1" },
+      ],
+    })}</script>`;
+    const ai = scriptedAi(
+      menuLink(link),
+      describesMenu({
+        place: {},
+        priceDivisor: 1,
+        currencyLabel: "₴",
+        categories: [{ id: "c1", name: "Сніданки", part: "food" }],
+        suits: [],
+      }),
+      describesItems([]),
+    );
+    const bot = createTestBot({ ai, pages: { [link]: page } });
+    await bot.sendUpdate(textUpdate(link, englishAnn));
+    await bot.settle();
+    const session = await findActiveMenuSession(testDatabase(), await annsUserId());
+
+    await bot.sendUpdate(buttonTapUpdate(`menu:full:${session?.id}:1`, englishAnn));
+
+    expect(sentTexts(bot)[0]).toContain("💰 Dishes: 105–245 ₴");
+    expect(sentTexts(bot).at(-1)).toMatch(
+      /<b>Омлет<\/b> · 245 ₴\n\n<b>Сніданкова база<\/b>\n\n<b>Лимонад манго<\/b> · 105 ₴$/,
+    );
+  });
+
   it("fetches a tab linked from several other tabs only once", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const link = "https://menu.example.com/en/section:food/mains";
@@ -395,23 +431,23 @@ describe("Full menu", () => {
         "",
         "<b><u>Shawarma</u></b>",
         "<b>Original Shawarma</b> · 190 CZK",
-        "A spiced meat wrap",
-        "👍 Grilled and juicy, like you like it",
+        "<blockquote>A spiced meat wrap",
+        "👍 Grilled and juicy, like you like it</blockquote>",
         "",
         "<b>Shawarma with Fries</b> · 230 CZK",
         "",
         "<b>Mega Shawarma</b> · 280 CZK",
-        "⭐ House special",
+        "<blockquote>⭐ House special</blockquote>",
         "",
         "<b><u>Grill</u></b>",
         "<b>Shish Taouk Plate</b> · 290 CZK",
-        "🎲 Worth trying",
+        "<blockquote>🎲 Worth trying</blockquote>",
         "",
         "<b>🍹 DRINKS</b>",
         "",
         "<b><u>Drinks</u></b>",
         "<b>Ayran</b> · 60 CZK",
-        "👍 Suits your taste",
+        "<blockquote>👍 Suits your taste</blockquote>",
         "",
         "<b>Pilsner Urquell</b> · 70 CZK",
         "",
@@ -419,8 +455,8 @@ describe("Full menu", () => {
         "",
         "<b><u>Desserts</u></b>",
         "<b>Baklava</b> · 90 CZK",
-        "Layered pastry with pistachios",
-        "⚠️ May contain: tree nuts",
+        "<blockquote>Layered pastry with pistachios",
+        "⚠️ May contain: tree nuts</blockquote>",
       ].join("\n"),
     );
     expect(buttonData(bot)).toEqual([["✨ What suits me", `menu:suits:${sessionId}:1`]]);
@@ -488,18 +524,18 @@ describe("What suits me", () => {
         "<b>🍽 FOOD</b>",
         "",
         "<b>Original Shawarma</b> · 190 CZK",
-        "A spiced meat wrap",
-        "👍 Grilled and juicy, like you like it",
+        "<blockquote>A spiced meat wrap",
+        "👍 Grilled and juicy, like you like it</blockquote>",
         "",
         "<b>🍹 DRINKS</b>",
         "",
         "<b>Ayran</b> · 60 CZK",
-        "👍 Suits your taste",
+        "<blockquote>👍 Suits your taste</blockquote>",
         "",
         "<b>🎲 GREAT TO TRY</b>",
         "",
         "<b>Shish Taouk Plate</b> · 290 CZK",
-        "🎲 Worth trying",
+        "<blockquote>🎲 Worth trying</blockquote>",
         "",
         "<i>⚠️ You have allergies: please confirm the ingredients with the staff before you order.</i>",
       ].join("\n"),
@@ -537,7 +573,7 @@ describe("What suits me", () => {
     await bot.sendUpdate(buttonTapUpdate(`menu:suits:${sessionId}:1`, englishAnn));
 
     expect(sentTexts(bot).at(-1)).toContain(
-      "<b>Fish &amp; &lt;chips&gt;</b>\nFried &lt;b&gt;cod&lt;/b&gt;",
+      "<b>Fish &amp; &lt;chips&gt;</b>\n<blockquote>Fried &lt;b&gt;cod&lt;/b&gt;\n👍 Suits your taste</blockquote>",
     );
   });
 
@@ -581,12 +617,12 @@ describe("A typed wish", () => {
     expect(sentTexts(bot).at(-1)).toBe(
       [
         "<b>Ayran</b> · 60 CZK",
-        "💡 Cold and salty, great with grill",
+        "<blockquote>💡 Cold and salty, great with grill</blockquote>",
         "",
         "<b>🎲 Great to try</b>",
         "",
         "<b>Pilsner Urquell</b> · 70 CZK",
-        "🎲 A Czech classic",
+        "<blockquote>🎲 A Czech classic</blockquote>",
       ].join("\n"),
     );
   });

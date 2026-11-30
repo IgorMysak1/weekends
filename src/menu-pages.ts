@@ -68,14 +68,15 @@ export function itemText(
   note: ItemNote | null = itemNote(item, messages) ?? null,
 ): string {
   const about = item.description ?? item.details;
-  return [
-    `<b>${escapeHtml(item.name)}</b>${item.price ? ` · ${escapeHtml(item.price)}` : ""}`,
+  const card = [
     ...(about ? [escapeHtml(about)] : []),
     ...(hasAllergens(item)
       ? [`⚠️ ${messages.mayContain}: ${escapeHtml(item.allergens?.join(", ") ?? "")}`]
       : []),
     ...(note ? [`${note.icon} ${escapeHtml(note.text)}`] : []),
-  ].join("\n");
+  ];
+  const title = `<b>${escapeHtml(item.name)}</b>${item.price ? ` · ${escapeHtml(item.price)}` : ""}`;
+  return card.length > 0 ? `${title}\n<blockquote>${card.join("\n")}</blockquote>` : title;
 }
 
 export function partHeader(part: MenuPart, messages: Messages): string {

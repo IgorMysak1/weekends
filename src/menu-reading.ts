@@ -303,7 +303,8 @@ async function describeSiteMenu(
   });
   const input = toolInput(response.toolCalls, DESCRIBE_MENU_TOOL.name);
   if (!input) return undefined;
-  const divisor = input.priceDivisor === 100 ? 100 : 1;
+  const divisor = site.pricesInMinorUnits || input.priceDivisor === 100 ? 100 : 1;
+  const median = medianPrice(site.dishes);
   const currency = text(input.currencyLabel) ?? site.currency ?? "";
   const sorted = new Map<string, { part: MenuPart; name?: string; alcoholic: boolean }>();
   for (const entry of list(input.categories)) {
@@ -333,9 +334,10 @@ async function describeSiteMenu(
       const sort = sorted.get(category.id);
       return category.dishes.map(({ id, dish }): MenuItem => {
         const part = sort?.part ?? "food";
+        const price = formatPrice(dish.price, divisorFor(dish.price, divisor, median), currency);
         return {
           name: dish.name,
-          price: formatPrice(dish.price, divisor, currency),
+          ...(price ? { price } : {}),
           ...(dish.details.length > 0 ? { details: dish.details.join(" · ") } : {}),
           category: sort?.name ?? dish.category ?? dish.tab ?? site.title,
           part,
@@ -440,9 +442,25 @@ function readingSystemPrompt(profile: FoodProfile, languageCode: string | null):
   ].join("\n");
 }
 
-function formatPrice(raw: string, divisor: number, currency: string): string {
+const MAJOR_UNIT_TYPO_RATIO = 50;
+
+function medianPrice(dishes: SiteDish[]): number {
+  const prices = dishes
+    .map((dish) => Number(dish.price))
+    .filter((price) => Number.isFinite(price) && price > 0)
+    .toSorted((first, second) => first - second);
+  return prices[Math.floor(prices.length / 2)] ?? 0;
+}
+
+function divisorFor(raw: string, divisor: number, median: number): number {
+  const value = Number(raw);
+  return divisor > 1 && value > 0 && value * MAJOR_UNIT_TYPO_RATIO < median ? 1 : divisor;
+}
+
+function formatPrice(raw: string, divisor: number, currency: string): string | undefined {
   const value = Number(raw);
   if (!Number.isFinite(value)) return [raw, currency].filter(Boolean).join(" ");
+  if (value === 0) return undefined;
   const amount = value / divisor;
   const shown = Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
   return [shown, currency].filter(Boolean).join(" ");
