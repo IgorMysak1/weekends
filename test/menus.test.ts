@@ -19,6 +19,7 @@ import {
   ann,
   buttonsOf,
   buttonTapUpdate,
+  commandUpdate,
   createTestBot,
   documentUpdate,
   photoUpdate,
@@ -806,5 +807,121 @@ describe("Menu during Onboarding", () => {
     await bot.sendUpdate(textUpdate("vegan", englishAnn));
 
     expect(sentTexts(bot)).toEqual([expect.stringContaining("Got your menu!"), "Any allergies?"]);
+  });
+});
+
+describe("Follow-ups in a Menu Session", () => {
+  it("gives the AI the earlier messages of the active Menu Session", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { ai, bot } = await botWithOasisMenu(
+      says("A spiced meat wrap 🌯"),
+      says("Ayran goes great with it"),
+    );
+
+    await bot.sendUpdate(textUpdate("What is shawarma?", englishAnn));
+    await bot.sendUpdate(textUpdate("And what to drink with it?", englishAnn));
+
+    expect(ai.requests[3]?.messages).toEqual([
+      { role: "user", content: "What is shawarma?" },
+      { role: "assistant", content: "A spiced meat wrap 🌯" },
+      { role: "user", content: "And what to drink with it?" },
+    ]);
+    expect(sentTexts(bot).at(-1)).toBe("Ayran goes great with it");
+  });
+
+  it("leaves out the messages of a closed Menu Session after a new Menu arrives", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { ai, bot } = await botWithOasisMenu(
+      says("A spiced meat wrap 🌯"),
+      readsMenu(oasisMenu),
+      oasisDescriptions,
+      says("Try the Ayran"),
+    );
+
+    await bot.sendUpdate(textUpdate("What is shawarma?", englishAnn));
+    await bot.sendUpdate(photoUpdate(englishAnn, { fileId: "second-menu" }));
+    await bot.settle();
+    await bot.sendUpdate(textUpdate("What to drink?", englishAnn));
+
+    expect(ai.requests.at(-1)?.messages).toEqual([{ role: "user", content: "What to drink?" }]);
+  });
+
+  it("remembers a Recommendation, so the next follow-up can build on it", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { ai, bot } = await botWithOasisMenu(
+      menuWish("something to drink"),
+      recommends({ picks: [{ name: "Ayran", why: "Cold and salty" }] }),
+      says("Ayran has no alcohol 🥛"),
+    );
+
+    await bot.sendUpdate(textUpdate("Something to drink?", englishAnn));
+    await bot.sendUpdate(textUpdate("Is it alcoholic?", englishAnn));
+
+    expect(ai.requests.at(-1)?.messages).toEqual([
+      { role: "user", content: "Something to drink?" },
+      {
+        role: "assistant",
+        content: "<b>Ayran</b> · 60 CZK\n<blockquote>💡 Cold and salty</blockquote>",
+      },
+      { role: "user", content: "Is it alcoholic?" },
+    ]);
+  });
+
+  it("lets the AI answer questions about the Menu from its items", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { ai, bot } = await botWithOasisMenu(says("Filo pastry with pistachios and syrup 🍯"));
+
+    await bot.sendUpdate(textUpdate("What's in the baklava?", englishAnn));
+
+    expect(ai.requests[2]?.system).toContain(
+      "- Baklava | 90 CZK | Filo, pistachios, syrup | (may contain: tree nuts)",
+    );
+    expect(sentTexts(bot).at(-1)).toBe("Filo pastry with pistachios and syrup 🍯");
+  });
+
+  it("saves a Food Profile change mid-Menu, confirms it, and /profile shows it", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { ai, bot } = await botWithOasisMenu(
+      saveProfile({ allergies: ["shrimp"] }),
+      says("✏️ <b>Allergies:</b> shrimp"),
+    );
+
+    await bot.sendUpdate(textUpdate("I'm allergic to shrimp now", englishAnn));
+    await bot.sendUpdate(commandUpdate("profile", englishAnn));
+
+    expect(ai.requests[2]?.tools.map((tool) => tool.name)).toContain("save_profile");
+    expect(sentTexts(bot).at(-2)).toBe("✏️ <b>Allergies:</b> shrimp");
+    expect(sentTexts(bot).at(-1)).toContain("shrimp");
+  });
+
+  it("remembers what the What suits me button showed", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { ai, bot, sessionId } = await botWithOasisMenu(says("Ayran is the lightest 🥛"));
+
+    await bot.sendUpdate(buttonTapUpdate(`menu:recommendation:${sessionId}:1`, englishAnn));
+    await bot.sendUpdate(textUpdate("Something lighter?", englishAnn));
+
+    expect(ai.requests.at(-1)?.messages).toEqual([
+      { role: "user", content: "✨ What suits me" },
+      { role: "assistant", content: expect.stringContaining("<b>Original Shawarma</b> · 190 CZK") },
+      { role: "user", content: "Something lighter?" },
+    ]);
+  });
+
+  it("warns the AI when the Menu's allergy marks predate a Food Profile change", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { ai, bot } = await botWithOasisMenu(
+      saveProfile({ allergies: ["sesame"] }),
+      says("✏️ <b>Allergies:</b> sesame"),
+      says("Shawarma sauce often has tahini, so ask the staff"),
+    );
+
+    await bot.sendUpdate(textUpdate("I'm allergic to sesame now", englishAnn));
+    await bot.sendUpdate(textUpdate("Is the shawarma ok for me?", englishAnn));
+
+    expect(ai.requests[2]?.system).not.toContain("older Food Profile");
+    expect(ai.requests[4]?.system).toContain(
+      "The allergy and avoided-food marks were judged against an older Food Profile",
+    );
   });
 });

@@ -409,6 +409,9 @@ describe("After Onboarding", () => {
       "menu_received",
     ]);
     expect(sentTexts(bot)).toEqual(["✏️ Updated: <b>diet</b> → vegetarian"]);
+
+    await bot.sendUpdate(commandUpdate("profile", englishAnn));
+    expect(sentTexts(bot).at(-1)).toContain("<b>Diet:</b> vegetarian");
   });
 
   it("never shows the User a tool call the AI wrote as text", async () => {
@@ -433,5 +436,19 @@ describe("After Onboarding", () => {
     await bot.sendUpdate(textUpdate("hello", englishAnn));
 
     expect(sentTexts(bot)).toEqual([expect.stringMatching(/^📸 Send me a restaurant menu/)]);
+  });
+
+  it("answers a food question helpfully when there is no Menu", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const ai = scriptedAi(says("Ramen loves a cold green tea 🍵"));
+    const bot = createTestBot({ ai });
+
+    await bot.sendUpdate(textUpdate("What goes well with ramen?", englishAnn));
+
+    expect(ai.requests[0]?.system).toContain("Answer questions about food and drinks helpfully");
+    expect(ai.requests[0]?.messages).toEqual([
+      { role: "user", content: "What goes well with ramen?" },
+    ]);
+    expect(sentTexts(bot)).toEqual(["Ramen loves a cold green tea 🍵"]);
   });
 });

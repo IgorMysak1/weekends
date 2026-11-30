@@ -122,7 +122,7 @@ export async function answerAfterOnboarding(
     database,
     ai,
     user,
-    messages: [{ role: "user", content: text }],
+    messages: [...(activeMenu?.history ?? []), { role: "user", content: text }],
     clarificationPending: false,
     tools: activeMenu ? [RECOMMEND_FROM_MENU_TOOL] : [],
     systemPrompt: (profile) => profileChatSystemPrompt(profile, user.languageCode, activeMenu),

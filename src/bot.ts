@@ -10,7 +10,7 @@ import { profileFingerprint } from "./food-profile.js";
 import { findFoodProfile, isOnboardingFinished } from "./food-profile-store.js";
 import { foodProfileText } from "./food-profile-text.js";
 import { htmlToPlainText } from "./html.js";
-import { MENU_VIEWS, type Menu, type MenuView } from "./menu.js";
+import { MENU_VIEWS, type Menu, menuAsText, type MenuView } from "./menu.js";
 import { MENU_PAGE_DATA, pageKeyboard, summaryKeyboard } from "./menu-keyboard.js";
 import { fullMenuPages, recommendationPages } from "./menu-pages.js";
 import { prepareMenu } from "./menu-preparation.js";
@@ -28,6 +28,7 @@ import {
   answerAfterOnboarding,
   answerDuringOnboarding,
   currentQuestions,
+  type OnboardingReply,
   restartOnboarding,
   startOnboarding,
 } from "./onboarding.js";
@@ -35,6 +36,7 @@ import { type FetchPage, readMenuSite } from "./menu-site.js";
 import { createPublicFetch } from "./public-fetch.js";
 import { recommend } from "./recommendation.js";
 import { startReplyDraft } from "./reply-draft.js";
+import { appendSessionHistory, loadSessionHistory } from "./session-history.js";
 import { splitMessage } from "./split-message.js";
 import { findOrCreateUser } from "./users.js";
 
@@ -188,9 +190,28 @@ export function createBot({
       languageCode,
     );
     const shown = Math.min(Math.max(page, 1), pages.length);
-    await replyHtml(context, pages[shown - 1] ?? "", {
+    const pageText = pages[shown - 1] ?? "";
+    await replyHtml(context, pageText, {
       reply_markup: pageKeyboard(session.id, view, shown, pages.length, languageCode),
     });
+    if (view === "recommendation") {
+      await appendSessionHistory(database, session.id, [
+        { role: "user", content: messagesFor(languageCode).menu.views.recommendation.button },
+        { role: "assistant", content: pageText },
+      ]);
+    }
+  };
+
+  const followUpReply = async (
+    context: BotContext,
+    reply: OnboardingReply,
+    session: MenuSession | undefined,
+    menu: Menu | undefined,
+  ): Promise<BotReply> => {
+    if (!reply.menuWish || !session || !menu) return reply;
+    const judged = (await judgedMenu(context, session, menu)).menu;
+    if (!judged) return { text: messagesFor(context.user.languageCode).menu.unreadableFile };
+    return recommendFromMenu(context, judged, reply.menuWish);
   };
 
   const menuReply = async (context: BotContext, session: MenuSession): Promise<BotReply> => {
@@ -296,15 +317,28 @@ export function createBot({
             context.user,
             text,
             onText,
-            activeMenu ? { placeName: activeMenu.place.name } : undefined,
+            activeSession && activeMenu
+              ? {
+                  placeName: activeMenu.place.name,
+                  menuText: menuAsText(activeMenu),
+                  judgedForOlderProfile:
+                    activeMenu.judgedFor !==
+                    profileFingerprint(await findFoodProfile(database, context.user.id)),
+                  history: await loadSessionHistory(database, activeSession.id),
+                }
+              : undefined,
           )
         : await answerDuringOnboarding(database, ai, context.user, text, onText);
-      if (reply.menuWish && activeSession && activeMenu) {
-        const { menu } = await judgedMenu(context, activeSession, activeMenu);
-        if (!menu) return { text: messagesFor(context.user.languageCode).menu.unreadableFile };
-        return recommendFromMenu(context, menu, reply.menuWish);
+      if (!reply.menuUrl) {
+        const answer = await followUpReply(context, reply, activeSession, activeMenu);
+        if (activeSession) {
+          await appendSessionHistory(database, activeSession.id, [
+            { role: "user", content: text },
+            { role: "assistant", content: answer.text },
+          ]);
+        }
+        return answer;
       }
-      if (!reply.menuUrl) return reply;
       const session = await saveMenu(
         database,
         context.user.id,

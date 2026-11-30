@@ -1,3 +1,4 @@
+import type { AiMessage } from "./ai-provider.js";
 import { type FoodProfile, nextQuestions, type RequiredField } from "./food-profile.js";
 import { MENU_RECEIVED_RULE, menuWishRule } from "./menu-received-tool.js";
 
@@ -63,7 +64,12 @@ export function nextStepInstruction(profile: FoodProfile, clarificationPending: 
   return "The Food Profile is complete. Write one short, warm thank-you sentence and nothing else: no questions and no list of the profile. The app shows the full profile summary and asks for a menu right after your message.";
 }
 
-export type ActiveMenu = { placeName?: string };
+export type ActiveMenu = {
+  placeName?: string;
+  menuText: string;
+  judgedForOlderProfile: boolean;
+  history: AiMessage[];
+};
 
 export function profileChatSystemPrompt(
   profile: FoodProfile,
@@ -81,13 +87,37 @@ export function profileChatSystemPrompt(
     "- Call save_profile before writing anything, and don't narrate what you are about to do.",
     '- After saving, confirm briefly what changed, one line per change, starting with ✏️, for example: "✏️ <b>Allergies:</b> peanuts, shrimp".',
     MENU_RECEIVED_RULE,
-    ...(activeMenu ? [menuWishRule(activeMenu.placeName)] : []),
-    "- Otherwise answer in one or two short sentences and invite them to send a restaurant menu (a link or photos).",
+    ...(activeMenu ? activeMenuRules(activeMenu) : []),
+    "- Answer questions about food and drinks helpfully (what a dish is, what pairs with what, what to try in a cuisine), in a few short sentences that fit the Food Profile.",
+    activeMenu
+      ? '- Use the conversation so far: a short follow-up like "something lighter?" refers to what was said before.'
+      : "- There's no menu yet: after answering, invite them in one line to send a restaurant menu (a link or photos). If they just say hi, only invite them.",
     ...sharedRules(languageCode),
     "",
     "Current Food Profile ([] = the User said none):",
     JSON.stringify(profile, null, 2),
+    ...(activeMenu ? activeMenuText(activeMenu) : []),
   ].join("\n");
+}
+
+function activeMenuText(activeMenu: ActiveMenu): string[] {
+  return [
+    "",
+    "The menu the User is looking at:",
+    ...(activeMenu.judgedForOlderProfile
+      ? [
+          "The allergy and avoided-food marks were judged against an older Food Profile: check items against the current Food Profile yourself.",
+        ]
+      : []),
+    activeMenu.menuText,
+  ];
+}
+
+function activeMenuRules(activeMenu: ActiveMenu): string[] {
+  return [
+    menuWishRule(activeMenu.placeName),
+    "- Questions about the menu itself (what a dish is, what's in it, how big it is, prices) you answer yourself, briefly, from the menu below and the conversation so far. Never promise an item is free of the User's allergens: suggest checking with the staff.",
+  ];
 }
 
 export function sharedRules(languageCode: string | null): string[] {

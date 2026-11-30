@@ -1,0 +1,1 @@
+CREATE INDEX "session_messages_session" ON "session_messages" USING btree ("session_id");

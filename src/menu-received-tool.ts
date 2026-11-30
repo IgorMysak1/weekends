@@ -39,7 +39,8 @@ export const RECOMMEND_FROM_MENU_TOOL: AiTool = {
     properties: {
       wish: {
         type: "string",
-        description: "What the User wants, in their own words.",
+        description:
+          "What the User wants, in their own words, made complete with what the conversation so far says it refers to.",
       },
     },
     required: ["wish"],
@@ -48,7 +49,7 @@ export const RECOMMEND_FROM_MENU_TOOL: AiTool = {
 
 export function menuWishRule(placeName: string | undefined): string {
   const place = placeName ? ` from ${placeName}` : "";
-  return `- The User is looking at a menu${place}. When they ask what to eat or drink, or say what they're in the mood for, call recommend_from_menu with their wish and write nothing. Food Profile changes still go to save_profile.`;
+  return `- The User is looking at a menu${place}. When they ask what to eat or drink, or say what they're in the mood for, call recommend_from_menu with their wish and write nothing. Write the wish so it stands on its own, using the conversation so far (e.g. "something lighter than the Mega Shawarma"). Food Profile changes still go to save_profile.`;
 }
 
 export function parseMenuWish(input: unknown): string | undefined {

@@ -1,6 +1,7 @@
 import {
   bigint,
   boolean,
+  index,
   integer,
   jsonb,
   pgEnum,
@@ -88,3 +89,17 @@ export const menuSessions = pgTable(
 );
 
 export type MenuSession = typeof menuSessions.$inferSelect;
+
+export const sessionMessages = pgTable(
+  "session_messages",
+  {
+    id: serial("id").primaryKey(),
+    sessionId: integer("session_id")
+      .notNull()
+      .references(() => menuSessions.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    content: text("content").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("session_messages_session").on(table.sessionId)],
+);
