@@ -1,4 +1,4 @@
-import type { AiContent, AiMessage, AiProvider, OnText } from "./ai-provider.js";
+import type { AiContent, AiMessage, AiProvider, AiTool, OnText } from "./ai-provider.js";
 import type { Database } from "./database/client.js";
 import type { User } from "./database/schema.js";
 import { type FoodProfile, nextQuestions } from "./food-profile.js";
@@ -10,7 +10,12 @@ import {
   updateFoodProfile,
 } from "./food-profile-store.js";
 import { foodProfileSummary, questionsText } from "./food-profile-text.js";
-import { MENU_RECEIVED_TOOL, parseMenuUrl } from "./menu-received-tool.js";
+import {
+  MENU_RECEIVED_TOOL,
+  parseMenuUrl,
+  parseMenuWish,
+  RECOMMEND_FROM_MENU_TOOL,
+} from "./menu-received-tool.js";
 import { messagesFor } from "./messages.js";
 import {
   appendOnboardingHistory,
@@ -18,6 +23,7 @@ import {
   loadOnboardingHistory,
 } from "./onboarding-history.js";
 import {
+  type ActiveMenu,
   nextStepInstruction,
   onboardingSystemPrompt,
   profileChatSystemPrompt,
@@ -27,7 +33,7 @@ import { parseSaveProfileInput, SAVE_PROFILE_TOOL } from "./save-profile-tool.js
 const MAX_AI_CALLS_PER_TURN = 4;
 const PARAGRAPH_BREAK = "\n\n";
 
-export type OnboardingReply = { text: string; menuUrl?: string };
+export type OnboardingReply = { text: string; menuUrl?: string; menuWish?: string };
 
 export async function startOnboarding(
   database: Database,
@@ -102,6 +108,7 @@ export async function answerAfterOnboarding(
   user: User,
   text: string,
   onText?: OnText,
+  activeMenu?: ActiveMenu,
 ): Promise<OnboardingReply> {
   const turn = await runProfileTurn({
     database,
@@ -109,11 +116,13 @@ export async function answerAfterOnboarding(
     user,
     messages: [{ role: "user", content: text }],
     clarificationPending: false,
-    systemPrompt: (profile) => profileChatSystemPrompt(profile, user.languageCode),
+    tools: activeMenu ? [RECOMMEND_FROM_MENU_TOOL] : [],
+    systemPrompt: (profile) => profileChatSystemPrompt(profile, user.languageCode, activeMenu),
     progressNote: () => "Saved. Now confirm briefly what changed.",
     onText,
   });
   if (turn.menuUrl) return { text: turn.text, menuUrl: turn.menuUrl };
+  if (turn.menuWish) return { text: turn.text, menuWish: turn.menuWish };
   return { text: turn.text || messagesFor(user.languageCode).onboarding.askForMenu };
 }
 
@@ -123,6 +132,7 @@ type ProfileTurn = {
   user: User;
   messages: AiMessage[];
   clarificationPending: boolean;
+  tools?: AiTool[];
   systemPrompt: (profile: FoodProfile, clarificationPending: boolean) => string;
   progressNote: (profile: FoodProfile, clarificationPending: boolean) => string;
   onText?: OnText;
@@ -133,6 +143,7 @@ type TurnResult = {
   clarificationPending: boolean;
   text: string;
   menuUrl?: string;
+  menuWish?: string;
 };
 
 async function runProfileTurn({
@@ -141,6 +152,7 @@ async function runProfileTurn({
   user,
   messages,
   clarificationPending: pendingAtStart,
+  tools = [],
   systemPrompt,
   progressNote,
   onText,
@@ -150,13 +162,14 @@ async function runProfileTurn({
   const system = systemPrompt(profile, clarificationPending);
   const paragraphs: string[] = [];
   let menuUrl: string | undefined;
+  let menuWish: string | undefined;
 
   for (let call = 0; call < MAX_AI_CALLS_PER_TURN; call++) {
     const response = await ai.respond(
       {
         system,
         messages,
-        tools: [SAVE_PROFILE_TOOL, MENU_RECEIVED_TOOL],
+        tools: [SAVE_PROFILE_TOOL, MENU_RECEIVED_TOOL, ...tools],
       },
       (textSoFar) => onText?.(joinParagraphs([...paragraphs, withoutLeakedToolCalls(textSoFar)])),
     );
@@ -183,6 +196,16 @@ async function runProfileTurn({
         });
         continue;
       }
+      if (toolCall.name === RECOMMEND_FROM_MENU_TOOL.name) {
+        menuWish ??= parseMenuWish(toolCall.input);
+        results.push({
+          type: "tool_result",
+          toolCallId: toolCall.id,
+          content: menuWish ? "The app will answer with a Recommendation." : "The wish is missing.",
+          isError: !menuWish,
+        });
+        continue;
+      }
       if (toolCall.name !== SAVE_PROFILE_TOOL.name) {
         results.push({
           type: "tool_result",
@@ -202,9 +225,9 @@ async function runProfileTurn({
       });
     }
     messages.push({ role: "user", content: results });
-    if (menuUrl) break;
+    if (menuUrl || menuWish) break;
   }
-  return { profile, clarificationPending, text: joinParagraphs(paragraphs), menuUrl };
+  return { profile, clarificationPending, text: joinParagraphs(paragraphs), menuUrl, menuWish };
 }
 
 function withoutLeakedToolCalls(text: string): string {

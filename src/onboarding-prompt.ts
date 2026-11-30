@@ -1,5 +1,5 @@
 import { type FoodProfile, nextQuestions, type RequiredField } from "./food-profile.js";
-import { MENU_RECEIVED_RULE } from "./menu-received-tool.js";
+import { MENU_RECEIVED_RULE, menuWishRule } from "./menu-received-tool.js";
 
 const FIELD_DESCRIPTIONS: Record<RequiredField, string> = {
   diet: "diet (omnivore, vegetarian, vegan, pescatarian or other)",
@@ -63,7 +63,13 @@ export function nextStepInstruction(profile: FoodProfile, clarificationPending: 
   return "The Food Profile is complete. Write one short, warm thank-you sentence and nothing else: no questions and no list of the profile. The app shows the full profile summary and asks for a menu right after your message.";
 }
 
-export function profileChatSystemPrompt(profile: FoodProfile, languageCode: string | null): string {
+export type ActiveMenu = { placeName?: string };
+
+export function profileChatSystemPrompt(
+  profile: FoodProfile,
+  languageCode: string | null,
+  activeMenu?: ActiveMenu,
+): string {
   return [
     "You are Weekends, a friendly Telegram bot that helps people decide what to order in restaurants.",
     "Onboarding is done: the User's Food Profile is complete.",
@@ -75,6 +81,7 @@ export function profileChatSystemPrompt(profile: FoodProfile, languageCode: stri
     "- Call save_profile before writing anything, and don't narrate what you are about to do.",
     '- After saving, confirm briefly what changed, one line per change, starting with ✏️, for example: "✏️ <b>Allergies:</b> peanuts, shrimp".',
     MENU_RECEIVED_RULE,
+    ...(activeMenu ? [menuWishRule(activeMenu.placeName)] : []),
     "- Otherwise answer in one or two short sentences and invite them to send a restaurant menu (a link or photos).",
     ...sharedRules(languageCode),
     "",
@@ -95,7 +102,7 @@ export function sharedRules(languageCode: string | null): string[] {
   ];
 }
 
-function languageName(languageCode: string | null): string {
+export function languageName(languageCode: string | null): string {
   const language = languageCode?.split("-")[0];
   if (!language) return "English";
   try {

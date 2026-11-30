@@ -39,5 +39,5 @@ The conversation about one **Menu**. Sending a new **Menu** starts a new Menu Se
 _Avoid_: Chat, thread
 
 **Recommendation**:
-The bot's answer to a **Menu**, based on the **User**'s **Food Profile**. It has up to three top picks, an optional "worth a try" dish, warnings about dishes that may contain **Allergies** or **Avoided Foods**, and an honest verdict when nothing fits.
+The bot's picks from a **Menu** for food, drinks or sweets (or for whatever the **User** says they're in the mood for), based on their **Food Profile**. Each pick has its price, what's in it, why it fits and similar dishes; there are also "great to try" dishes, warnings about dishes that may contain **Allergies** or **Avoided Foods**, and an honest verdict when nothing fits.
 _Avoid_: Suggestion, proposal

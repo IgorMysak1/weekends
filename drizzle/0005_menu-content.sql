@@ -1,0 +1,1 @@
+ALTER TABLE "menu_sessions" ADD COLUMN "menu" jsonb;

@@ -7,7 +7,17 @@ import type { MenuSession, User } from "./database/schema.js";
 import { findFoodProfile, isOnboardingFinished } from "./food-profile-store.js";
 import { foodProfileText } from "./food-profile-text.js";
 import { htmlToPlainText } from "./html.js";
-import { findActiveMenuSession, findMenuSession, type NewMenu, saveMenu } from "./menu-sessions.js";
+import { type Menu, partsWithItems, SHOWN_MENU_PARTS, type ShownMenuPart } from "./menu.js";
+import { menuKeyboard } from "./menu-keyboard.js";
+import { menuOverview } from "./menu-overview.js";
+import { type DownloadFile, readMenu } from "./menu-reading.js";
+import {
+  findActiveMenuSession,
+  findMenuSession,
+  markMenuAnswered,
+  type NewMenu,
+  saveMenu,
+} from "./menu-sessions.js";
 import { messagesFor } from "./messages.js";
 import {
   answerAfterOnboarding,
@@ -16,12 +26,15 @@ import {
   startOnboarding,
 } from "./onboarding.js";
 import { type FetchPage, readMenuSite } from "./menu-site.js";
-import { type DownloadFile, recommend } from "./recommendation.js";
+import { recommend } from "./recommendation.js";
+import type { RecommendationAsk } from "./recommendation-prompt.js";
 import { startReplyDraft } from "./reply-draft.js";
 import { splitMessage } from "./split-message.js";
 import { findOrCreateUser } from "./users.js";
 
 export type BotContext = Context & { user: User };
+
+type BotReply = { text: string; keyboard?: InlineKeyboard };
 
 export type BotDependencies = {
   token: string;
@@ -59,7 +72,7 @@ export function createBot({
 
   const replyWithDraft = async (
     context: BotContext,
-    answer: (onText: OnText) => Promise<{ text: string }>,
+    answer: (onText: OnText) => Promise<BotReply>,
   ) => {
     const messages = messagesFor(context.user.languageCode);
     const draft = startReplyDraft(
@@ -71,29 +84,56 @@ export function createBot({
         updateIntervalMilliseconds: draftUpdateIntervalMilliseconds,
       },
     );
-    const reply = await answer((textSoFar) => draft.update(textSoFar)).catch((error: unknown) => {
-      console.error("AI turn failed", error);
-      return { text: messages.somethingWentWrong };
-    });
+    const reply: BotReply = await answer((textSoFar) => draft.update(textSoFar)).catch(
+      (error: unknown) => {
+        console.error("AI turn failed", error);
+        return { text: messages.somethingWentWrong };
+      },
+    );
     await draft.finish();
-    await replyHtml(context, reply.text);
+    await replyHtml(context, reply.text, { reply_markup: reply.keyboard });
   };
 
-  const recommendMenu = (context: BotContext, session: MenuSession, onText: OnText) =>
-    recommend({
-      database,
+  const overviewReply = (
+    context: BotContext,
+    sessionId: number,
+    menu: Menu,
+    part: ShownMenuPart,
+    withHeader: boolean,
+  ): BotReply => ({
+    text: menuOverview(menu, part, context.user.languageCode, { withHeader }),
+    keyboard: menuKeyboard(sessionId, menu, part, context.user.languageCode),
+  });
+
+  const readAndShowMenu = async (context: BotContext, session: MenuSession): Promise<BotReply> => {
+    const menu = await readMenu({
       ai,
-      user: context.user,
       session,
+      languageCode: context.user.languageCode,
       downloadFile: download,
-      readPage: (url) => readMenuSite(url, fetchPage),
-      onText,
+      readSite: (url) => readMenuSite(url, fetchPage),
+    });
+    await markMenuAnswered(database, session.id, menu);
+    const messages = messagesFor(context.user.languageCode).menu;
+    if (!menu) {
+      return { text: session.source === "url" ? messages.unreadableLink : messages.unreadableFile };
+    }
+    return overviewReply(context, session.id, menu, partsWithItems(menu)[0] ?? "food", true);
+  };
+
+  const recommendFromMenu = async (context: BotContext, menu: Menu, ask: RecommendationAsk) =>
+    recommend({
+      ai,
+      profile: await findFoodProfile(database, context.user.id),
+      menu,
+      ask,
+      languageCode: context.user.languageCode,
     });
 
-  const menuReply = async (context: BotContext, session: MenuSession, onText: OnText) =>
+  const menuReply = async (context: BotContext, session: MenuSession): Promise<BotReply> =>
     session.pending
       ? { text: messagesFor(context.user.languageCode).menu.savedForLater }
-      : recommendMenu(context, session, onText);
+      : readAndShowMenu(context, session);
 
   const receiveMenu = async (context: BotContext, menu: NewMenu) => {
     const pending = !(await isOnboardingFinished(database, context.user.id));
@@ -101,11 +141,11 @@ export function createBot({
     if (menu.source === "photos" && menu.mediaGroupId) {
       albums.collect(`${context.user.id}:${menu.mediaGroupId}`, async () => {
         const album = await findMenuSession(database, session.id);
-        if (album) await replyWithDraft(context, (onText) => menuReply(context, album, onText));
+        if (album) await replyWithDraft(context, () => menuReply(context, album));
       });
       return;
     }
-    await replyWithDraft(context, (onText) => menuReply(context, session, onText));
+    await replyWithDraft(context, () => menuReply(context, session));
   };
 
   bot.use(async (context, next) => {
@@ -155,12 +195,44 @@ export function createBot({
       await replyHtml(context, foodProfileText(profile, context.user.languageCode));
     }
   });
+  bot.callbackQuery(/^menu:(recommend|show):(\d+):(food|drinks|sweets)$/, async (context) => {
+    await context.answerCallbackQuery();
+    const [, action, sessionId, part] = context.match;
+    const shownPart = SHOWN_MENU_PARTS.find((candidate) => candidate === part);
+    const session = await findMenuSession(database, Number(sessionId));
+    if (!shownPart || !session?.menu || session.userId !== context.user.id) {
+      await replyHtml(context, messagesFor(context.user.languageCode).menu.menuGone);
+      return;
+    }
+    const menu = session.menu;
+    if (action === "show") {
+      const reply = overviewReply(context, session.id, menu, shownPart, false);
+      await replyHtml(context, reply.text, { reply_markup: reply.keyboard });
+      return;
+    }
+    await replyWithDraft(context, () => recommendFromMenu(context, menu, { part: shownPart }));
+  });
   bot.on("message:text", async (context) => {
     const text = context.message.text;
     const finished = await isOnboardingFinished(database, context.user.id);
-    const answer = finished ? answerAfterOnboarding : answerDuringOnboarding;
-    await replyWithDraft(context, async (onText) => {
-      const reply = await answer(database, ai, context.user, text, onText);
+    const activeSession = finished
+      ? await findActiveMenuSession(database, context.user.id)
+      : undefined;
+    const activeMenu = activeSession?.menu ?? undefined;
+    await replyWithDraft(context, async (onText): Promise<BotReply> => {
+      const reply = finished
+        ? await answerAfterOnboarding(
+            database,
+            ai,
+            context.user,
+            text,
+            onText,
+            activeMenu ? { placeName: activeMenu.place.name } : undefined,
+          )
+        : await answerDuringOnboarding(database, ai, context.user, text, onText);
+      if (reply.menuWish && activeMenu) {
+        return recommendFromMenu(context, activeMenu, { wish: reply.menuWish });
+      }
       if (!reply.menuUrl) return reply;
       const session = await saveMenu(
         database,
@@ -168,12 +240,12 @@ export function createBot({
         { source: "url", url: reply.menuUrl, note: text },
         { pending: !(await isOnboardingFinished(database, context.user.id)) },
       );
-      return menuReply(context, session, onText);
+      return menuReply(context, session);
     });
     if (finished || !(await isOnboardingFinished(database, context.user.id))) return;
     const pendingMenu = await findActiveMenuSession(database, context.user.id);
     if (pendingMenu?.pending) {
-      await replyWithDraft(context, (onText) => recommendMenu(context, pendingMenu, onText));
+      await replyWithDraft(context, () => readAndShowMenu(context, pendingMenu));
     }
   });
   bot.on("message:photo", async (context) => {

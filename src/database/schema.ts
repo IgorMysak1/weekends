@@ -11,6 +11,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { ADVENTUROUSNESS_LEVELS, DIETS, type Drinks, SPICE_LEVELS } from "../food-profile.js";
+import type { Menu } from "../menu.js";
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -77,6 +78,7 @@ export const menuSessions = pgTable(
     fileIds: text("file_ids").array().notNull().default([]),
     note: text("note"),
     mediaGroupId: text("media_group_id"),
+    menu: jsonb("menu").$type<Menu>(),
     pending: boolean("pending").notNull().default(false),
     status: menuSessionStatusEnum("status").notNull().default("active"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

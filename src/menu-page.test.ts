@@ -34,6 +34,7 @@ const choiceStyleData = {
         { _id: "c1", hurl: "kitchen", name: "KITCHEN" },
         { _id: "c2", hurl: "gingerbreads", name: "GINGERBREADS" },
       ],
+      translations: [{ _id: "c1", name: "KUCHNIA" }],
       menu: [
         {
           _id: "d1",
@@ -72,16 +73,14 @@ describe("parseMenuPage", () => {
       {
         name: "Olivier with Chicken",
         category: "KITCHEN",
-        details: [
-          "price: 4500",
-          "weight: 270 g",
-          "Classic salad with chicken fillet, eggs and potatoes.",
-        ],
+        price: "4500",
+        details: ["weight: 270 g", "Classic salad with chicken fillet, eggs and potatoes."],
       },
       {
         name: "Gingerbread",
         category: "GINGERBREADS",
-        details: ["price: 2500", "allergens: 1, 7, 8", "Spiced honey dough."],
+        price: "2500",
+        details: ["allergens: 1, 7, 8", "Spiced honey dough."],
       },
     ]);
   });
@@ -154,7 +153,8 @@ describe("parseMenuPage", () => {
       {
         name: "Margherita",
         category: "Pizza",
-        details: ["price: 9.50", "Tomato, mozzarella, basil"],
+        price: "9.50",
+        details: ["Tomato, mozzarella, basil"],
       },
     ]);
   });
@@ -170,7 +170,7 @@ describe("parseMenuPage", () => {
     ].join("");
 
     expect(parseMenuPage(html, pageUrl).dishes).toEqual([
-      { name: "Olivier", details: ["price: 4500", "weight: 270 g"] },
+      { name: "Olivier", price: "4500", details: ["weight: 270 g"] },
     ]);
   });
 

@@ -5,7 +5,6 @@ const MAX_TAB_LEVELS = 2;
 const CONCURRENT_FETCHES = 6;
 const MIN_PAGE_TEXT_LENGTH = 500;
 const MAX_PAGE_TEXT_LENGTH = 15_000;
-const MAX_MENU_TEXT_LENGTH = 120_000;
 const PAGE_TIMEOUT_MILLISECONDS = 10_000;
 const BROWSER_HEADERS = {
   "User-Agent":
@@ -19,7 +18,7 @@ export type FetchPage = typeof fetch;
 type ReadTab = { name?: string; url: string; page: MenuPage };
 type MissingTab = { name: string; reason: "unreadable" | "limit" };
 
-export async function readMenuSite(url: string, fetchPage: FetchPage): Promise<string | null> {
+export async function readMenuSite(url: string, fetchPage: FetchPage): Promise<SiteMenu | null> {
   const first = await loadPage(url, fetchPage);
   if (!first) return null;
   const read: ReadTab[] = [{ name: first.currentTab, url, page: first }];
@@ -28,8 +27,12 @@ export async function readMenuSite(url: string, fetchPage: FetchPage): Promise<s
   let discovered = first.tabs;
 
   for (let level = 0; level < MAX_TAB_LEVELS && discovered.length > 0; level++) {
-    const queue = discovered.filter((tab) => !visited.has(tab.url) && !isCovered(tab, read));
-    for (const tab of queue) visited.add(tab.url);
+    const queue: MenuTab[] = [];
+    for (const tab of discovered) {
+      if (visited.has(tab.url) || isCovered(tab, read)) continue;
+      visited.add(tab.url);
+      queue.push(tab);
+    }
     const room = Math.max(0, MAX_PAGES - read.length);
     missing.push(...queue.slice(room).map((tab) => ({ name: tab.name, reason: "limit" as const })));
     const toFetch = queue.slice(0, room);
@@ -47,7 +50,7 @@ export async function readMenuSite(url: string, fetchPage: FetchPage): Promise<s
       }
     }
   }
-  return formatMenu(read, missing);
+  return siteMenu(read, missing);
 }
 
 async function loadPage(url: string, fetchPage: FetchPage): Promise<MenuPage | undefined> {
@@ -102,66 +105,47 @@ async function mapConcurrently<Item, Result>(
   return results;
 }
 
-function formatMenu(read: ReadTab[], missing: MissingTab[]): string | null {
-  const hasDishes = read.some(({ page }) => page.dishes.length > 0);
+export type SiteDish = Dish & { tab?: string };
+
+export type SiteMenu = {
+  title: string;
+  currency?: string;
+  currentTab?: string;
+  dishes: SiteDish[];
+  texts: { name: string; text: string }[];
+  missing: string[];
+};
+
+function siteMenu(read: ReadTab[], missing: MissingTab[]): SiteMenu | null {
   const listed = new Set<string>();
-  const blocks: string[] = [];
+  const dishes: SiteDish[] = [];
   for (const tab of read) {
-    const lines = hasDishes ? dishLines(tab.page.dishes, listed) : pageTextLines(tab.page);
-    if (lines.length === 0) continue;
-    blocks.push([`## ${tab.name ?? (tab.page.title || tab.url)}`, ...lines].join("\n"));
+    for (const dish of tab.page.dishes) {
+      const key = dish.name.toLowerCase();
+      if (listed.has(key)) continue;
+      listed.add(key);
+      dishes.push({ ...dish, ...(tab.name ? { tab: tab.name } : {}) });
+    }
   }
-  if (blocks.length === 0) return null;
-
+  const texts =
+    dishes.length > 0
+      ? []
+      : read
+          .filter(({ page }) => page.text.length >= MIN_PAGE_TEXT_LENGTH)
+          .map((tab) => ({
+            name: tab.name ?? (tab.page.title || tab.url),
+            text: tab.page.text.slice(0, MAX_PAGE_TEXT_LENGTH),
+          }));
+  if (dishes.length === 0 && texts.length === 0) return null;
   const [first] = read;
-  const currency = read.map(({ page }) => page.currency).find(Boolean);
-  const header = [
-    ...(first?.page.title ? [`Page title: ${first.page.title}`] : []),
-    ...(currency ? [`Currency: ${currency}`] : []),
-    ...(hasDishes
-      ? ["Prices are copied from the page data and may be in minor units (e.g. 4500 = 45.00)."]
-      : []),
-    ...(first?.name && blocks.length > 1
-      ? [`The User's link opened the "${first.name}" tab. The other tabs below were read too.`]
-      : []),
-  ];
-  const footer = missingLine(missing);
-  const menu = [header.join("\n"), ...blocks, ...(footer ? [footer] : [])].join("\n\n");
-  if (menu.length <= MAX_MENU_TEXT_LENGTH) return menu;
-  return `${menu.slice(0, MAX_MENU_TEXT_LENGTH)}\n\n[The menu was cut off here because it is very long, so some dishes are missing.]`;
-}
-
-function dishLines(dishes: Dish[], listed: Set<string>): string[] {
-  const groups = new Map<string, string[]>();
-  for (const dish of dishes) {
-    const key = dish.name.toLowerCase();
-    if (listed.has(key)) continue;
-    listed.add(key);
-    const group = groups.get(dish.category ?? "") ?? [];
-    group.push(`- ${[dish.name, ...dish.details].join(" | ")}`);
-    groups.set(dish.category ?? "", group);
-  }
-  return [...groups].flatMap(([category, lines]) => [
-    ...(category ? [`### ${category}`] : []),
-    ...lines,
-  ]);
-}
-
-function pageTextLines(page: MenuPage): string[] {
-  if (page.text.length < MIN_PAGE_TEXT_LENGTH) return [];
-  return [page.text.slice(0, MAX_PAGE_TEXT_LENGTH)];
-}
-
-function missingLine(missing: MissingTab[]): string | undefined {
-  if (missing.length === 0) return undefined;
-  const unreadable = missing.filter((tab) => tab.reason === "unreadable").map((tab) => tab.name);
-  const skipped = missing.filter((tab) => tab.reason === "limit").map((tab) => tab.name);
-  return [
-    ...(unreadable.length > 0
-      ? [`Tabs that couldn't be read, so you haven't seen them: ${unreadable.join(", ")}.`]
-      : []),
-    ...(skipped.length > 0
-      ? [`Tabs not opened because the menu has too many pages: ${skipped.join(", ")}.`]
-      : []),
-  ].join("\n");
+  return {
+    title: first?.page.title ?? "",
+    currency: read.map(({ page }) => page.currency).find(Boolean),
+    currentTab: first?.name,
+    dishes,
+    texts,
+    missing: missing.map((tab) =>
+      tab.reason === "unreadable" ? tab.name : `${tab.name} (not opened: too many pages)`,
+    ),
+  };
 }

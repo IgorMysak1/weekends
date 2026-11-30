@@ -19,6 +19,7 @@ export function createTestBot({
   pages = {},
 }: { ai?: AiProvider; pages?: Record<string, string> } = {}) {
   const calls: ApiCall[] = [];
+  const fetchedPages: string[] = [];
   const albums = createAlbumCollector(ALBUM_WAIT_MILLISECONDS);
   const bot = createBot({
     token: "test-token",
@@ -29,6 +30,7 @@ export function createTestBot({
     albums,
     downloadFile: async (fileId) => Buffer.from(`file:${fileId}`),
     fetchPage: async (url) => {
+      fetchedPages.push(String(url));
       const page = pages[String(url)];
       return page === undefined
         ? new Response("Not found", { status: 404 })
@@ -51,6 +53,7 @@ export function createTestBot({
   let nextUpdateId = 1;
   return {
     calls,
+    fetchedPages,
     settle: () => albums.idle(),
     sendUpdate: (update: Omit<Update, "update_id">) =>
       bot.handleUpdate({ update_id: nextUpdateId++, ...update }),

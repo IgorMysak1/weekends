@@ -21,4 +21,12 @@ describe("splitMessage", () => {
   it("cuts a single line that is too long", () => {
     expect(splitMessage("abcdefghij", 4)).toEqual(["abcd", "efgh", "ij"]);
   });
+
+  it("never splits inside a collapsed block", () => {
+    const quote = "<blockquote expandable>aaaa\n\nbbbb</blockquote>";
+    const text = ["cccc", quote].join("\n\n");
+
+    expect(splitMessage(text, 52)).toEqual([text]);
+    expect(splitMessage(text, 50)).toEqual(["cccc", quote]);
+  });
 });

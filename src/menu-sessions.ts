@@ -1,6 +1,7 @@
 import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import type { Database } from "./database/client.js";
 import { type MenuSession, menuSessions } from "./database/schema.js";
+import type { Menu } from "./menu.js";
 
 export type NewMenu =
   | { source: "url"; url: string; note?: string }
@@ -78,9 +79,13 @@ export async function findActiveMenuSession(
   return session;
 }
 
-export async function markMenuAnswered(database: Database, sessionId: number): Promise<void> {
+export async function markMenuAnswered(
+  database: Database,
+  sessionId: number,
+  menu?: Menu,
+): Promise<void> {
   await database
     .update(menuSessions)
-    .set({ pending: false, updatedAt: sql`now()` })
+    .set({ pending: false, ...(menu ? { menu } : {}), updatedAt: sql`now()` })
     .where(eq(menuSessions.id, sessionId));
 }

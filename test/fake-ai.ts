@@ -1,6 +1,7 @@
 import type { AiProvider, AiRequest, AiResponse, AiToolCall } from "../src/ai-provider.js";
-import { MENU_RECEIVED_TOOL } from "../src/menu-received-tool.js";
-import { MENU_UNREADABLE_TOOL } from "../src/recommendation-prompt.js";
+import { MENU_RECEIVED_TOOL, RECOMMEND_FROM_MENU_TOOL } from "../src/menu-received-tool.js";
+import { DESCRIBE_MENU_TOOL, MENU_UNREADABLE_TOOL, READ_MENU_TOOL } from "../src/menu-reading.js";
+import { RECOMMENDATION_TOOL } from "../src/recommendation-prompt.js";
 
 export type ScriptedAi = AiProvider & { requests: AiRequest[] };
 
@@ -58,4 +59,24 @@ export function menuUnreadable(): AiResponse {
     input: { reason: "403 Forbidden" },
   };
   return { text: "", toolCalls: [call] };
+}
+
+function callsTool(name: string, input: unknown): AiResponse {
+  return { text: "", toolCalls: [{ id: `call-${nextToolCallId++}`, name, input }] };
+}
+
+export function readsMenu(input: Record<string, unknown>): AiResponse {
+  return callsTool(READ_MENU_TOOL.name, input);
+}
+
+export function describesMenu(input: Record<string, unknown>): AiResponse {
+  return callsTool(DESCRIBE_MENU_TOOL.name, input);
+}
+
+export function recommends(input: Record<string, unknown>): AiResponse {
+  return callsTool(RECOMMENDATION_TOOL.name, input);
+}
+
+export function menuWish(wish: string): AiResponse {
+  return callsTool(RECOMMEND_FROM_MENU_TOOL.name, { wish });
 }

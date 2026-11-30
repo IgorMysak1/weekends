@@ -1,4 +1,4 @@
-export type Dish = { name: string; category?: string; details: string[] };
+export type Dish = { name: string; category?: string; price: string; details: string[] };
 
 export type MenuTab = { name: string; url: string; depth: number };
 
@@ -57,7 +57,7 @@ function collectNamedIds(value: unknown, names: Map<string, string>): void {
   if (!isRecord(value)) return;
   const id = scalar(value["_id"]) ?? scalar(value.id);
   const name = text(value.name) ?? text(value.title);
-  if (id && name && value.price === undefined) names.set(id, name);
+  if (id && name && value.price === undefined && !names.has(id)) names.set(id, name);
   for (const child of Object.values(value)) collectNamedIds(child, names);
 }
 
@@ -92,8 +92,8 @@ function asDish(
   return {
     name,
     ...(category ? { category } : {}),
+    price,
     details: [
-      `price: ${price}`,
       ...(weight ? [`weight: ${[weight, text(record.weightType)].filter(Boolean).join(" ")}`] : []),
       ...(allergens.length > 0 ? [`allergens: ${allergens.join(", ")}`] : []),
       ...(description ? [description] : []),

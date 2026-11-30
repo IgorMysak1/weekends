@@ -28,3 +28,31 @@ export function parseMenuUrl(input: unknown): string | undefined {
     return undefined;
   }
 }
+
+export const RECOMMEND_FROM_MENU_TOOL: AiTool = {
+  name: "recommend_from_menu",
+  description:
+    "Call this when the User asks what to order from the menu they sent, or says what they're in the mood for (e.g. something light, no meat today, a dessert with coffee). The app answers with a Recommendation, so write nothing yourself.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      wish: {
+        type: "string",
+        description: "What the User wants, in their own words.",
+      },
+    },
+    required: ["wish"],
+  },
+};
+
+export function menuWishRule(placeName: string | undefined): string {
+  const place = placeName ? ` from ${placeName}` : "";
+  return `- The User is looking at a menu${place}. When they ask what to eat or drink, or say what they're in the mood for, call recommend_from_menu with their wish and write nothing. Food Profile changes still go to save_profile.`;
+}
+
+export function parseMenuWish(input: unknown): string | undefined {
+  if (typeof input !== "object" || input === null) return undefined;
+  const { wish } = input as Record<string, unknown>;
+  return typeof wish === "string" && wish.trim() ? wish.trim() : undefined;
+}

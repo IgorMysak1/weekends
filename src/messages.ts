@@ -7,6 +7,7 @@ import type {
   SpiceLevel,
 } from "./food-profile.js";
 import { escapeHtml } from "./html.js";
+import type { ShownMenuPart } from "./menu.js";
 
 type FoodProfileFieldLabel = Exclude<keyof FoodProfile, "dietNote">;
 
@@ -36,6 +37,20 @@ type Translation = {
     unreadableLink: string;
     unreadableFile: string;
     confirmWithStaff: string;
+    youAreAt: string;
+    youAreAtUnknown: string;
+    parts: Record<ShownMenuPart, string>;
+    itemCount: (count: number) => string;
+    nothingInPart: string;
+    couldNotRead: (names: string) => string;
+    overviewHint: string;
+    recommendButtons: Record<ShownMenuPart, string>;
+    showButtons: Record<ShownMenuPart, string>;
+    greatToTry: string;
+    watchOut: string;
+    morePicks: (count: number) => string;
+    similar: string;
+    menuGone: string;
   };
   foodProfile: {
     heading: string;
@@ -117,6 +132,24 @@ const english: Translation = {
       "😕 I couldn't read that menu. Please send a clearer photo, or a link to the menu 📸",
     confirmWithStaff:
       "<i>⚠️ You have allergies: please confirm the ingredients with the staff before you order.</i>",
+    youAreAt: "📍 You're at",
+    youAreAtUnknown: "📍 Here's the menu",
+    parts: { food: "🍽 Food", drinks: "🍹 Drinks", sweets: "🍰 Sweets" },
+    itemCount: (count) => (count === 1 ? "1 item" : `${count} items`),
+    nothingInPart: "Nothing in this part of the menu.",
+    couldNotRead: (names) => `⚠️ I couldn't open these parts of the menu: ${names}.`,
+    overviewHint: "<i>Tap a button for my picks, or just tell me what you're in the mood for.</i>",
+    recommendButtons: {
+      food: "🍽 Recommend food",
+      drinks: "🍹 Recommend drinks",
+      sweets: "🍰 Recommend sweets",
+    },
+    showButtons: { food: "📋 Show food", drinks: "📋 Show drinks", sweets: "📋 Show sweets" },
+    greatToTry: "🎲 Great to try",
+    watchOut: "⚠️ Watch out",
+    morePicks: (count) => (count === 1 ? "1 more pick" : `${count} more picks`),
+    similar: "Similar:",
+    menuGone: "😕 I don't have this menu anymore. Please send it again 📸",
   },
   foodProfile: {
     heading: "👤 <b>Your Food Profile</b>",
@@ -206,6 +239,29 @@ const ukrainian: Translation = {
       "😕 Я не зміг прочитати це меню. Надішли, будь ласка, чіткіше фото або посилання на меню 📸",
     confirmWithStaff:
       "<i>⚠️ У тебе є алергії: перед замовленням уточни склад страв в офіціанта.</i>",
+    youAreAt: "📍 Ти в",
+    youAreAtUnknown: "📍 Ось меню",
+    parts: { food: "🍽 Їжа", drinks: "🍹 Напої", sweets: "🍰 Солодке" },
+    itemCount: (count) => `позицій: ${count}`,
+    nothingInPart: "У цій частині меню нічого немає.",
+    couldNotRead: (names) => `⚠️ Я не зміг відкрити ці частини меню: ${names}.`,
+    overviewHint:
+      "<i>Натисни кнопку, щоб отримати мої поради, або просто напиши, чого тобі хочеться.</i>",
+    recommendButtons: {
+      food: "🍽 Порадь їжу",
+      drinks: "🍹 Порадь напої",
+      sweets: "🍰 Порадь солодке",
+    },
+    showButtons: {
+      food: "📋 Показати їжу",
+      drinks: "📋 Показати напої",
+      sweets: "📋 Показати солодке",
+    },
+    greatToTry: "🎲 Варто спробувати",
+    watchOut: "⚠️ Обережно",
+    morePicks: (count) => `Ще варіанти: ${count}`,
+    similar: "Схоже:",
+    menuGone: "😕 У мене вже немає цього меню. Надішли його, будь ласка, ще раз 📸",
   },
   foodProfile: {
     heading: "👤 <b>Твій харчовий профіль</b>",
