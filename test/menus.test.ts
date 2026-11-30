@@ -158,6 +158,61 @@ describe("Menu → Recommendation", () => {
     expect(content).not.toContainEqual(expect.objectContaining({ type: "url" }));
   });
 
+  it("reads every tab of a menu site and tells the AI which tabs it couldn't read", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const link = "https://menu.example.com/en/section:food";
+    const ai = scriptedAi(menuLink(link), says(recommendation));
+    const sections = [
+      { _id: "s1", hurl: "section:food", name: "FOOD" },
+      { _id: "s2", hurl: "section:drinks", name: "DRINKS" },
+      { _id: "s3", hurl: "section:wine", name: "WINE" },
+    ];
+    const tabPage = (category: { id: string; name: string }, dish: string, price: number) =>
+      `<title>Thai Corner</title><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(
+        {
+          place: { currency: "THB" },
+          sections,
+          categories: [category],
+          menu: [{ name: dish, price, category: category.id, available: true }],
+        },
+      )}</script>`;
+    const bot = createTestBot({
+      ai,
+      pages: {
+        [link]: tabPage({ id: "c1", name: "MAINS" }, "Pad thai", 1200),
+        "https://menu.example.com/en/section:drinks": tabPage(
+          { id: "c2", name: "TEA" },
+          "Thai iced tea",
+          300,
+        ),
+      },
+    });
+
+    await bot.sendUpdate(textUpdate(link, englishAnn));
+
+    expect(ai.requests[1]?.messages[0]?.content).toContainEqual({
+      type: "text",
+      text: [
+        `Here's the menu, read from ${link}:`,
+        "",
+        "Page title: Thai Corner",
+        "Currency: THB",
+        "Prices are copied from the page data and may be in minor units (e.g. 4500 = 45.00).",
+        'The User\'s link opened the "FOOD" tab. The other tabs below were read too.',
+        "",
+        "## FOOD",
+        "### MAINS",
+        "- Pad thai | price: 1200",
+        "",
+        "## DRINKS",
+        "### TEA",
+        "- Thai iced tea | price: 300",
+        "",
+        "Tabs that couldn't be read, so you haven't seen them: WINE.",
+      ].join("\n"),
+    });
+  });
+
   it("asks for a photo when the AI can't read the menu link", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const ai = scriptedAi(menuLink("https://example.com/menu"), menuUnreadable());

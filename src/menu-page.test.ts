@@ -1,94 +1,165 @@
 import { describe, expect, it } from "vitest";
-import { menuFromHtml } from "./menu-page.js";
+import { parseMenuPage } from "./menu-page.js";
 
 const cookieBanner = "<div>We use cookies to deliver the best experience. Accept</div>";
+const pageUrl = "https://bar.example.com/en/section:wonderland/kitchen";
 
-function nextJsPage(data: unknown) {
+function nextJsPage(data: unknown, title = "Milk Bar Warsaw") {
   return [
-    "<html><head><title>Milk Bar Warsaw</title></head><body>",
+    `<html><head><title>${title}</title></head><body>`,
     cookieBanner,
     `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(data)}</script>`,
     "</body></html>",
   ].join("");
 }
 
-describe("menuFromHtml", () => {
-  it("lists the dishes a Next.js page keeps in its embedded data", () => {
-    const html = nextJsPage({
-      props: {
-        app: {
-          place: { currency: "PLN", currencyLabel: "zł" },
-          menu: [
-            {
-              _id: "674cb1b6c27787c40d42af47",
-              name: "Olivier with Chicken",
-              description: "Classic salad with chicken fillet, eggs and potatoes.",
-              price: 4500,
-              weight: "270",
-              weightType: "g",
-              allergens: [],
-              media: [{ url: "https://cdn.example.com/olivier.jpeg" }],
-              available: true,
-            },
-            {
-              _id: "6b0047714e5e82824bd7b46a",
-              name: "Gingerbread",
-              description: "Spiced honey dough.",
-              price: 2500,
-              allergens: [1, 7, 8],
-              available: true,
-            },
-            { _id: "sold-out", name: "Sold out cake", price: 3000, available: false },
-          ],
+const choiceStyleData = {
+  props: {
+    app: {
+      place: { name: "Milk Bar Warsaw", currency: "PLN", currencyLabel: "zł" },
+      navigation: [
+        { name: "Menu", url: "https://bar.example.com/" },
+        { name: "Send feedback", url: "https://bar.example.com/feedback" },
+      ],
+      languages: [
+        { name: "English", hurl: "en" },
+        { name: "Polski", hurl: "pl" },
+      ],
+      sections: [
+        { _id: "s1", hurl: "section:wonderland", name: "WONDERLAND" },
+        { _id: "s2", hurl: "section:drinks", name: "DRINKS" },
+        { _id: "s3", hurl: "section:alcohol", name: "ALCOHOL" },
+      ],
+      categories: [
+        { _id: "c1", hurl: "kitchen", name: "KITCHEN" },
+        { _id: "c2", hurl: "gingerbreads", name: "GINGERBREADS" },
+      ],
+      menu: [
+        {
+          _id: "d1",
+          name: "Olivier with Chicken",
+          description: "Classic salad with chicken fillet, eggs and potatoes.",
+          price: 4500,
+          weight: "270",
+          weightType: "g",
+          allergens: [],
+          category: "c1",
+          media: [{ url: "https://cdn.example.com/olivier.jpeg" }],
+          available: true,
         },
-      },
-    });
+        {
+          _id: "d2",
+          name: "Gingerbread",
+          description: "Spiced honey dough.",
+          price: 2500,
+          allergens: [1, 7, 8],
+          category: "c2",
+          available: true,
+        },
+        { _id: "d3", name: "Sold out cake", price: 3000, category: "c2", available: false },
+      ],
+    },
+  },
+};
 
-    expect(menuFromHtml(html)).toBe(
-      [
-        "Page title: Milk Bar Warsaw",
-        "Currency: PLN",
-        "Dishes found in the page data (prices may be in minor units, e.g. cents):",
-        "- Olivier with Chicken | price: 4500 | weight: 270 g | Classic salad with chicken fillet, eggs and potatoes.",
-        "- Gingerbread | price: 2500 | allergens: 1, 7, 8 | Spiced honey dough.",
-      ].join("\n"),
-    );
+describe("parseMenuPage", () => {
+  it("reads the dishes a Next.js page keeps in its embedded data, with their categories", () => {
+    const page = parseMenuPage(nextJsPage(choiceStyleData), pageUrl);
+
+    expect(page.title).toBe("Milk Bar Warsaw");
+    expect(page.currency).toBe("PLN");
+    expect(page.dishes).toEqual([
+      {
+        name: "Olivier with Chicken",
+        category: "KITCHEN",
+        details: [
+          "price: 4500",
+          "weight: 270 g",
+          "Classic salad with chicken fillet, eggs and potatoes.",
+        ],
+      },
+      {
+        name: "Gingerbread",
+        category: "GINGERBREADS",
+        details: ["price: 2500", "allergens: 1, 7, 8", "Spiced honey dough."],
+      },
+    ]);
   });
 
-  it("reads dishes from schema.org menu data", () => {
+  it("finds the other tabs of the menu from the embedded data, and which tab the link opened", () => {
+    const page = parseMenuPage(nextJsPage(choiceStyleData), pageUrl);
+
+    expect(page.currentTab).toBe("WONDERLAND");
+    expect(page.tabs).toEqual([
+      { name: "DRINKS", url: "https://bar.example.com/en/section:drinks", depth: 2 },
+      { name: "ALCOHOL", url: "https://bar.example.com/en/section:alcohol", depth: 2 },
+      {
+        name: "GINGERBREADS",
+        url: "https://bar.example.com/en/section:wonderland/gingerbreads",
+        depth: 3,
+      },
+    ]);
+  });
+
+  it("finds tabs that are plain links to sibling pages of the same site", () => {
+    const html = [
+      "<html><body><nav>",
+      '<a href="/menu/food">Food</a>',
+      '<a href="/menu/drinks"><span>Drinks</span></a>',
+      '<a href="https://bar.example.com/menu/desserts">Desserts</a>',
+      '<a href="/about">About us</a>',
+      '<a href="https://instagram.com/bar">Instagram</a>',
+      '<a href="/menu/menu.pdf">PDF</a>',
+      "</nav></body></html>",
+    ].join("");
+
+    expect(parseMenuPage(html, "https://bar.example.com/menu/food").tabs).toEqual([
+      { name: "Drinks", url: "https://bar.example.com/menu/drinks", depth: 2 },
+      { name: "Desserts", url: "https://bar.example.com/menu/desserts", depth: 2 },
+    ]);
+  });
+
+  it("reads dishes from schema.org menu data, using the menu section as the category", () => {
     const html = [
       "<html><head><title>Trattoria</title>",
       '<script type="application/ld+json">',
       JSON.stringify({
-        "@type": "Menu",
-        hasMenuSection: [
-          {
-            "@type": "MenuSection",
-            hasMenuItem: [
-              {
-                "@type": "MenuItem",
-                name: "Margherita",
-                description: "Tomato, mozzarella, basil",
-                offers: { price: "9.50", priceCurrency: "EUR" },
-              },
-            ],
-          },
-        ],
+        "@type": "Restaurant",
+        name: "Trattoria",
+        hasMenu: {
+          "@type": "Menu",
+          hasMenuSection: [
+            {
+              "@type": "MenuSection",
+              name: "Pizza",
+              hasMenuItem: [
+                {
+                  "@type": "MenuItem",
+                  name: "Margherita",
+                  description: "Tomato, mozzarella, basil",
+                  offers: { price: "9.50", priceCurrency: "EUR" },
+                },
+              ],
+            },
+          ],
+        },
       }),
       "</script></head><body></body></html>",
     ].join("");
 
-    expect(menuFromHtml(html)).toBe(
-      [
-        "Page title: Trattoria",
-        "Currency: EUR",
-        "Dishes found in the page data (prices may be in minor units, e.g. cents):",
-        "- Margherita | price: 9.50 | Tomato, mozzarella, basil",
-      ].join("\n"),
-    );
+    const page = parseMenuPage(html, "https://trattoria.example.com/");
+
+    expect(page.currency).toBe("EUR");
+    expect(page.dishes).toEqual([
+      {
+        name: "Margherita",
+        category: "Pizza",
+        details: ["price: 9.50", "Tomato, mozzarella, basil"],
+      },
+    ]);
   });
 
-  it("lists a dish found in several places once, keeping its most detailed entry", () => {
+  it("keeps the most detailed entry of a dish found in several places", () => {
     const html = [
       '<script type="application/ld+json">',
       JSON.stringify({ hasMenuItem: [{ name: "Olivier", offers: { price: "45.00" } }] }),
@@ -98,26 +169,18 @@ describe("menuFromHtml", () => {
       "</script>",
     ].join("");
 
-    expect(menuFromHtml(html)).toBe(
-      [
-        "Dishes found in the page data (prices may be in minor units, e.g. cents):",
-        "- Olivier | price: 4500 | weight: 270 g",
-      ].join("\n"),
-    );
+    expect(parseMenuPage(html, pageUrl).dishes).toEqual([
+      { name: "Olivier", details: ["price: 4500", "weight: 270 g"] },
+    ]);
   });
 
-  it("falls back to the visible text of a page rendered on the server", () => {
-    const dishes = Array.from({ length: 40 }, (_, index) => `<li>Dish ${index + 1} — 12 €</li>`);
-    const html = `<html><head><title>Bistro</title><style>li{color:red}</style></head><body><ul>${dishes.join("")}</ul><script>track()</script></body></html>`;
+  it("keeps the visible text of a page rendered on the server, without scripts and styles", () => {
+    const html =
+      "<html><head><title>Bistro</title><style>li{color:red}</style></head><body><ul><li>Soup — 6 €</li><li>Steak &amp; fries — 21 €</li></ul><script>track()</script></body></html>";
 
-    expect(menuFromHtml(html)).toBe(
-      `Page title: Bistro\nPage text:\n${dishes.map((_, index) => `Dish ${index + 1} — 12 €`).join(" ")}`,
-    );
-  });
+    const page = parseMenuPage(html, "https://bistro.example.com/");
 
-  it("finds nothing on a page that only renders in the browser", () => {
-    const html = `<html><head><title>Menu</title></head><body>${cookieBanner}<div id="root"></div><script src="/app.js"></script></body></html>`;
-
-    expect(menuFromHtml(html)).toBeNull();
+    expect(page.dishes).toEqual([]);
+    expect(page.text).toBe("Soup — 6 € Steak & fries — 21 €");
   });
 });

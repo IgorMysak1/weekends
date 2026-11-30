@@ -1,50 +1,33 @@
-const MIN_VISIBLE_TEXT_LENGTH = 500;
-const MAX_MENU_TEXT_LENGTH = 30_000;
-const PAGE_TIMEOUT_MILLISECONDS = 10_000;
-const BROWSER_HEADERS = {
-  "User-Agent":
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
-  Accept: "text/html,application/xhtml+xml",
-  "Accept-Language": "en,*;q=0.5",
+export type Dish = { name: string; category?: string; details: string[] };
+
+export type MenuTab = { name: string; url: string; depth: number };
+
+export type MenuPage = {
+  title: string;
+  currency?: string;
+  dishes: Dish[];
+  text: string;
+  tabs: MenuTab[];
+  currentTab?: string;
 };
 
-export type FetchPage = typeof fetch;
+const SLUG_KEYS = ["hurl", "slug", "path", "href", "url", "link", "permalink"] as const;
+const ASSET_EXTENSION = /\.(pdf|jpe?g|png|gif|webp|svg|ico|css|js|json|xml|zip|mp4|webm)$/i;
 
-export async function readMenuPage(url: string, fetchPage: FetchPage): Promise<string | null> {
-  try {
-    const response = await fetchPage(url, {
-      headers: BROWSER_HEADERS,
-      redirect: "follow",
-      signal: AbortSignal.timeout(PAGE_TIMEOUT_MILLISECONDS),
-    });
-    if (!response.ok) return null;
-    if (!(response.headers.get("content-type") ?? "text/html").includes("html")) return null;
-    return menuFromHtml(await response.text());
-  } catch (error) {
-    console.error("Could not read the menu page", url, error);
-    return null;
-  }
-}
-
-export function menuFromHtml(html: string): string | null {
-  const title = pageTitle(html);
-  const heading = title ? [`Page title: ${title}`] : [];
+export function parseMenuPage(html: string, url: string): MenuPage {
   const data = embeddedData(html);
-  const dishes = uniqueDishLines(data.flatMap((value) => findDishes(value)));
-  if (dishes.length > 0) {
-    const currency = data.map((value) => findCurrency(value)).find(Boolean);
-    return limit(
-      [
-        ...heading,
-        ...(currency ? [`Currency: ${currency}`] : []),
-        "Dishes found in the page data (prices may be in minor units, e.g. cents):",
-        ...dishes,
-      ].join("\n"),
-    );
-  }
-  const pageText = visibleText(html);
-  if (pageText.length < MIN_VISIBLE_TEXT_LENGTH) return null;
-  return limit([...heading, "Page text:", pageText].join("\n"));
+  const categoryNames = new Map<string, string>();
+  for (const value of data) collectNamedIds(value, categoryNames);
+  const dishes = data.flatMap((value) => findDishes(value, categoryNames, undefined));
+  const dataTabs = findDataTabs(data, url);
+  return {
+    title: pageTitle(html),
+    currency: data.map((value) => findCurrency(value)).find(Boolean),
+    dishes: mostDetailed(dishes),
+    text: visibleText(html),
+    tabs: uniqueTabs([...dataTabs.tabs, ...linkTabs(html, url)], url),
+    currentTab: dataTabs.currentTab,
+  };
 }
 
 function pageTitle(html: string): string {
@@ -66,28 +49,49 @@ function embeddedData(html: string): unknown[] {
   return data;
 }
 
-type Dish = { name: string; details: string[] };
-
-function findDishes(value: unknown): Dish[] {
-  if (Array.isArray(value)) return value.flatMap((item) => findDishes(item));
-  if (typeof value !== "object" || value === null) return [];
-  const record = value as Record<string, unknown>;
-  const dish = asDish(record);
-  if (dish) return [dish];
-  if (record.available === false) return [];
-  return Object.values(record).flatMap((child) => findDishes(child));
+function collectNamedIds(value: unknown, names: Map<string, string>): void {
+  if (Array.isArray(value)) {
+    for (const item of value) collectNamedIds(item, names);
+    return;
+  }
+  if (!isRecord(value)) return;
+  const id = scalar(value["_id"]) ?? scalar(value.id);
+  const name = text(value.name) ?? text(value.title);
+  if (id && name && value.price === undefined) names.set(id, name);
+  for (const child of Object.values(value)) collectNamedIds(child, names);
 }
 
-function asDish(record: Record<string, unknown>): Dish | undefined {
+function findDishes(
+  value: unknown,
+  categoryNames: Map<string, string>,
+  context: string | undefined,
+): Dish[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => findDishes(item, categoryNames, context));
+  }
+  if (!isRecord(value) || value.available === false) return [];
+  const dish = asDish(value, categoryNames, context);
+  if (dish) return [dish];
+  const childContext = text(value.name) ?? text(value.title) ?? context;
+  return Object.values(value).flatMap((child) => findDishes(child, categoryNames, childContext));
+}
+
+function asDish(
+  record: Record<string, unknown>,
+  categoryNames: Map<string, string>,
+  context: string | undefined,
+): Dish | undefined {
   const name = text(record.name) ?? text(record.title);
-  const offers = record.offers as Record<string, unknown> | undefined;
+  const offers = isRecord(record.offers) ? record.offers : undefined;
   const price = scalar(record.price) ?? scalar(offers?.price);
-  if (!name || price === undefined || record.available === false) return undefined;
+  if (!name || price === undefined) return undefined;
   const weight = scalar(record.weight);
   const allergens = Array.isArray(record.allergens) ? record.allergens.map(String) : [];
   const description = text(record.description);
+  const category = categoryOf(record.category, categoryNames) ?? context;
   return {
     name,
+    ...(category ? { category } : {}),
     details: [
       `price: ${price}`,
       ...(weight ? [`weight: ${[weight, text(record.weightType)].filter(Boolean).join(" ")}`] : []),
@@ -97,21 +101,170 @@ function asDish(record: Record<string, unknown>): Dish | undefined {
   };
 }
 
-function uniqueDishLines(dishes: Dish[]): string[] {
+function categoryOf(value: unknown, categoryNames: Map<string, string>): string | undefined {
+  if (isRecord(value)) return text(value.name) ?? text(value.title);
+  const key = scalar(value);
+  return key ? categoryNames.get(key) : undefined;
+}
+
+function mostDetailed(dishes: Dish[]): Dish[] {
   const byName = new Map<string, Dish>();
   for (const dish of dishes) {
     const key = dish.name.toLowerCase();
     const known = byName.get(key);
-    if (!known || dish.details.join("").length > known.details.join("").length) {
-      byName.set(key, dish);
+    if (!known || detailLength(dish) > detailLength(known)) byName.set(key, dish);
+  }
+  return [...byName.values()];
+}
+
+function detailLength(dish: Dish): number {
+  return dish.details.join("").length;
+}
+
+type TabEntry = { name: string; slug: string };
+
+function findDataTabs(data: unknown[], url: string): { tabs: MenuTab[]; currentTab?: string } {
+  const page = new URL(url);
+  const segments = pathSegments(page.pathname);
+  const tabs: MenuTab[] = [];
+  let current: { name: string; depth: number } | undefined;
+  for (const entries of data.flatMap((value) => tabLists(value))) {
+    const index = segments.findIndex((segment) => entries.some((entry) => entry.slug === segment));
+    const currentEntry =
+      index === -1 ? undefined : entries.find((entry) => entry.slug === segments[index]);
+    const listTabs = entries
+      .filter((entry) => entry !== currentEntry)
+      .map((entry) =>
+        index === -1
+          ? absoluteTab(entry, page)
+          : siblingTab(entry, page, segments.slice(0, index), index + 1),
+      )
+      .filter((tab) => tab !== undefined);
+    if (listTabs.length === 0) continue;
+    tabs.push(...listTabs);
+    if (currentEntry && (!current || index + 1 < current.depth)) {
+      current = { name: currentEntry.name, depth: index + 1 };
     }
   }
-  return [...byName.values()].map((dish) => `- ${[dish.name, ...dish.details].join(" | ")}`);
+  return { tabs, currentTab: current?.name };
+}
+
+function tabLists(value: unknown): TabEntry[][] {
+  if (Array.isArray(value)) {
+    const entries = value.map((item) => tabEntry(item)).filter((entry) => entry !== undefined);
+    const nested = value.flatMap((item) => tabLists(item));
+    return entries.length >= 2 ? [entries, ...nested] : nested;
+  }
+  if (!isRecord(value)) return [];
+  return Object.values(value).flatMap((child) => tabLists(child));
+}
+
+function tabEntry(value: unknown): TabEntry | undefined {
+  if (!isRecord(value) || value.price !== undefined || value.offers !== undefined) return undefined;
+  const name = text(value.name) ?? text(value.title);
+  const slug = SLUG_KEYS.map((key) => text(value[key])).find(Boolean);
+  return name && slug ? { name, slug } : undefined;
+}
+
+function siblingTab(
+  entry: TabEntry,
+  page: URL,
+  parentSegments: string[],
+  depth: number,
+): MenuTab | undefined {
+  if (entry.slug.includes("/")) return absoluteTab(entry, page);
+  const path = `/${[...parentSegments, entry.slug].map((segment) => encodeURI(segment)).join("/")}`;
+  return sameSiteTab(entry.name, new URL(path, page.origin), page, depth);
+}
+
+function absoluteTab(entry: TabEntry, page: URL): MenuTab | undefined {
+  if (!/^(https?:\/\/|\/)/i.test(entry.slug)) return undefined;
+  const target = safeUrl(entry.slug, page);
+  if (!target) return undefined;
+  return sameSiteTab(entry.name, target, page, pathSegments(target.pathname).length);
+}
+
+function linkTabs(html: string, url: string): MenuTab[] {
+  const page = new URL(url);
+  const parent = page.pathname.replace(/\/[^/]*\/?$/, "/");
+  const tabs: MenuTab[] = [];
+  for (const [, href = "", inner = ""] of html.matchAll(
+    /<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
+  )) {
+    const target = safeUrl(decodeEntities(href), page);
+    const name = text(inner.replaceAll(/<[^>]+>/g, " "));
+    if (!target || !name) continue;
+    const isSibling = target.pathname.startsWith(parent) && parent !== "/";
+    const isChild = target.pathname.startsWith(`${page.pathname.replace(/\/$/, "")}/`);
+    if (!isSibling && !isChild) continue;
+    const tab = sameSiteTab(name, target, page, pathSegments(target.pathname).length);
+    if (tab) tabs.push(tab);
+  }
+  return tabs;
+}
+
+function sameSiteTab(name: string, target: URL, page: URL, depth: number): MenuTab | undefined {
+  if (target.host !== page.host || ASSET_EXTENSION.test(target.pathname)) return undefined;
+  if (isAncestorPath(target.pathname, page.pathname)) return undefined;
+  if (!sharesTopSegment(target.pathname, page.pathname)) return undefined;
+  target.hash = "";
+  return { name, url: target.href, depth };
+}
+
+function isAncestorPath(candidate: string, pathname: string): boolean {
+  const ancestor = candidate.endsWith("/") ? candidate : `${candidate}/`;
+  return pathname !== candidate && pathname.startsWith(ancestor);
+}
+
+function sharesTopSegment(candidate: string, pathname: string): boolean {
+  const [pageTop, ...pageRest] = pathSegments(pathname);
+  if (pageRest.length === 0) return true;
+  return pathSegments(candidate)[0] === pageTop;
+}
+
+function uniqueTabs(tabs: MenuTab[], url: string): MenuTab[] {
+  const seen = new Set([withoutHash(url)]);
+  const unique: MenuTab[] = [];
+  for (const tab of tabs.toSorted((first, second) => first.depth - second.depth)) {
+    if (seen.has(tab.url)) continue;
+    seen.add(tab.url);
+    unique.push(tab);
+  }
+  return unique;
+}
+
+function withoutHash(url: string): string {
+  const parsed = new URL(url);
+  parsed.hash = "";
+  return parsed.href;
+}
+
+function pathSegments(pathname: string): string[] {
+  return pathname
+    .split("/")
+    .filter(Boolean)
+    .map((segment) => safeDecode(segment));
+}
+
+function safeDecode(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+function safeUrl(value: string, base: URL): URL | undefined {
+  try {
+    return new URL(value, base);
+  } catch {
+    return undefined;
+  }
 }
 
 function findCurrency(value: unknown): string | undefined {
   if (Array.isArray(value)) return value.map((item) => findCurrency(item)).find(Boolean);
-  if (typeof value !== "object" || value === null) return undefined;
+  if (!isRecord(value)) return undefined;
   for (const [key, child] of Object.entries(value)) {
     if (/^(price)?currency$/i.test(key) && typeof child === "string" && /^[A-Z]{3}$/.test(child)) {
       return child;
@@ -130,6 +283,10 @@ function visibleText(html: string): string {
   )
     .replaceAll(/\s+/g, " ")
     .trim();
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function text(value: unknown): string | undefined {
@@ -151,8 +308,4 @@ function decodeEntities(value: string): string {
     .replaceAll("&quot;", '"')
     .replaceAll("&#39;", "'")
     .replaceAll("&amp;", "&");
-}
-
-function limit(menu: string): string {
-  return menu.length > MAX_MENU_TEXT_LENGTH ? menu.slice(0, MAX_MENU_TEXT_LENGTH) : menu;
 }

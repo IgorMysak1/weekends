@@ -15,7 +15,7 @@ import {
   restartOnboarding,
   startOnboarding,
 } from "./onboarding.js";
-import { type FetchPage, readMenuPage } from "./menu-page.js";
+import { type FetchPage, readMenuSite } from "./menu-site.js";
 import { type DownloadFile, recommend } from "./recommendation.js";
 import { startReplyDraft } from "./reply-draft.js";
 import { splitMessage } from "./split-message.js";
@@ -86,7 +86,7 @@ export function createBot({
       user: context.user,
       session,
       downloadFile: download,
-      readPage: (url) => readMenuPage(url, fetchPage),
+      readPage: (url) => readMenuSite(url, fetchPage),
       onText,
     });
 
