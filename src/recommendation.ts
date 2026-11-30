@@ -7,6 +7,7 @@ import { messagesFor } from "./messages.js";
 import { MENU_UNREADABLE_TOOL, recommendationSystemPrompt } from "./recommendation-prompt.js";
 
 export type DownloadFile = (fileId: string) => Promise<Uint8Array>;
+export type ReadPage = (url: string) => Promise<string | null>;
 
 export type RecommendationRequest = {
   database: Database;
@@ -14,6 +15,7 @@ export type RecommendationRequest = {
   user: User;
   session: MenuSession;
   downloadFile: DownloadFile;
+  readPage: ReadPage;
   onText?: OnText;
 };
 
@@ -23,6 +25,7 @@ export async function recommend({
   user,
   session,
   downloadFile,
+  readPage,
   onText,
 }: RecommendationRequest): Promise<{ text: string }> {
   const messages = messagesFor(user.languageCode).menu;
@@ -30,7 +33,7 @@ export async function recommend({
   const response = await ai.respond(
     {
       system: recommendationSystemPrompt(profile, user.languageCode),
-      messages: [{ role: "user", content: await menuContent(session, downloadFile) }],
+      messages: [{ role: "user", content: await menuContent(session, downloadFile, readPage) }],
       tools: [MENU_UNREADABLE_TOOL],
     },
     onText,
@@ -45,13 +48,24 @@ export async function recommend({
   return { text: [response.text.trim(), ...allergyDisclaimer].join("\n\n") };
 }
 
-async function menuContent(session: MenuSession, downloadFile: DownloadFile): Promise<AiContent[]> {
+async function menuContent(
+  session: MenuSession,
+  downloadFile: DownloadFile,
+  readPage: ReadPage,
+): Promise<AiContent[]> {
   const note = session.note
     ? [{ type: "text" as const, text: `The User added: ${session.note}` }]
     : [];
   switch (session.source) {
     case "url": {
       if (!session.url) throw new Error(`Menu Session ${session.id} has no URL`);
+      const page = await readPage(session.url);
+      if (page) {
+        return [
+          { type: "text", text: `Here's the menu, read from ${session.url}:\n\n${page}` },
+          ...note,
+        ];
+      }
       return [
         { type: "text", text: "Here's the menu link:" },
         { type: "url", url: session.url },

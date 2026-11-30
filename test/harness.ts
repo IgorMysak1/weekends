@@ -14,7 +14,10 @@ const botInfo = {
   username: "weekends_test_bot",
 } as BotFullInfo;
 
-export function createTestBot({ ai = scriptedAi() }: { ai?: AiProvider } = {}) {
+export function createTestBot({
+  ai = scriptedAi(),
+  pages = {},
+}: { ai?: AiProvider; pages?: Record<string, string> } = {}) {
   const calls: ApiCall[] = [];
   const albums = createAlbumCollector(ALBUM_WAIT_MILLISECONDS);
   const bot = createBot({
@@ -25,6 +28,12 @@ export function createTestBot({ ai = scriptedAi() }: { ai?: AiProvider } = {}) {
     draftUpdateIntervalMilliseconds: 0,
     albums,
     downloadFile: async (fileId) => Buffer.from(`file:${fileId}`),
+    fetchPage: async (url) => {
+      const page = pages[String(url)];
+      return page === undefined
+        ? new Response("Not found", { status: 404 })
+        : new Response(page, { headers: { "content-type": "text/html; charset=utf-8" } });
+    },
   });
 
   bot.api.config.use(async (_previous, method, payload) => {

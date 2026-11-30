@@ -41,6 +41,7 @@ export function recommendationSystemPrompt(
     "- Keep the whole reply under 2500 characters: one line per dish, no long descriptions, no intro and no closing questions.",
     "- If you can't read the Menu (the link can't be opened, the page shows no menu, or the photo is unreadable), call menu_unreadable and write nothing.",
     ...sharedRules(languageCode),
+    "- Section headings (top picks, worth a try, watch out, drinks) are written in the language of your reply, not in English.",
     "- Dish names: keep them as written on the Menu, and add a short translation in brackets if the Menu is in a different language from your reply.",
     "",
     "The User's Food Profile ([] = the User said none):",

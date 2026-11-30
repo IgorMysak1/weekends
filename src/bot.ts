@@ -15,6 +15,7 @@ import {
   restartOnboarding,
   startOnboarding,
 } from "./onboarding.js";
+import { type FetchPage, readMenuPage } from "./menu-page.js";
 import { type DownloadFile, recommend } from "./recommendation.js";
 import { startReplyDraft } from "./reply-draft.js";
 import { splitMessage } from "./split-message.js";
@@ -30,6 +31,7 @@ export type BotDependencies = {
   draftUpdateIntervalMilliseconds?: number;
   albums?: AlbumCollector;
   downloadFile?: DownloadFile;
+  fetchPage?: FetchPage;
 };
 
 const DEFAULT_DRAFT_UPDATE_INTERVAL_MILLISECONDS = 600;
@@ -43,6 +45,7 @@ export function createBot({
   draftUpdateIntervalMilliseconds = DEFAULT_DRAFT_UPDATE_INTERVAL_MILLISECONDS,
   albums = createAlbumCollector(ALBUM_WAIT_MILLISECONDS),
   downloadFile,
+  fetchPage = fetch,
 }: BotDependencies): Bot<BotContext> {
   const bot = new Bot<BotContext>(token, { botInfo });
   const download: DownloadFile =
@@ -77,7 +80,15 @@ export function createBot({
   };
 
   const recommendMenu = (context: BotContext, session: MenuSession, onText: OnText) =>
-    recommend({ database, ai, user: context.user, session, downloadFile: download, onText });
+    recommend({
+      database,
+      ai,
+      user: context.user,
+      session,
+      downloadFile: download,
+      readPage: (url) => readMenuPage(url, fetchPage),
+      onText,
+    });
 
   const menuReply = async (context: BotContext, session: MenuSession, onText: OnText) =>
     session.pending

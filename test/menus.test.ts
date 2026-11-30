@@ -136,6 +136,28 @@ describe("Menu → Recommendation", () => {
     ]);
   });
 
+  it("reads the menu straight from the data a JavaScript-rendered page carries", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const ai = scriptedAi(menuLink("https://menu.example.com/kitchen"), says(recommendation));
+    const nextData = { props: { menu: [{ name: "Pad thai", price: 1200, available: true }] } };
+    const bot = createTestBot({
+      ai,
+      pages: {
+        "https://menu.example.com/kitchen": `<title>Thai Corner</title><div id="__next"></div><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(nextData)}</script>`,
+      },
+    });
+
+    await bot.sendUpdate(textUpdate("https://menu.example.com/kitchen", englishAnn));
+
+    expect(sentTexts(bot)).toEqual([recommendation]);
+    const content = ai.requests[1]?.messages[0]?.content;
+    expect(content).toContainEqual({
+      type: "text",
+      text: expect.stringContaining("- Pad thai | price: 1200"),
+    });
+    expect(content).not.toContainEqual(expect.objectContaining({ type: "url" }));
+  });
+
   it("asks for a photo when the AI can't read the menu link", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const ai = scriptedAi(menuLink("https://example.com/menu"), menuUnreadable());
