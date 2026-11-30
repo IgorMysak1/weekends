@@ -104,19 +104,3 @@ export function stickerUpdate(from: Sender = ann) {
     },
   };
 }
-
-export function buttonTapUpdate(data: string, from: Sender = ann) {
-  return {
-    callback_query: {
-      id: `callback-${nextMessageId}`,
-      from: { ...from, is_bot: false },
-      chat_instance: "chat-instance",
-      data,
-      message: {
-        ...messageWithoutText(from),
-        text: "question",
-        from: { id: 1, is_bot: true, first_name: "Weekends Test" },
-      },
-    },
-  };
-}

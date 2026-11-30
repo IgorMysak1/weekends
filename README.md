@@ -33,7 +33,7 @@ npm install
 npm run dev        # migrates the DB, then long-polls with the dev bot (restarts on file changes)
 ```
 
-Send `/start` to `@weekends_planner_dev_bot` and it greets you (in Ukrainian if your Telegram app is set to Ukrainian, otherwise in English), then starts Onboarding: a chat with Claude that fills your Food Profile, with buttons for diet, spice level and adventurousness. `/profile` shows your Food Profile (or what's still missing from it) and `/reset` clears it and starts Onboarding again.
+Send `/start` to `@weekends_planner_dev_bot` and it greets you (in Ukrainian if your Telegram app is set to Ukrainian, otherwise in English), then starts Onboarding: a chat with Claude that fills your Food Profile. Questions with fixed choices (diet, spice level, adventurousness) list them in the text, and a "Thinking…" draft shows while Claude replies. `/profile` shows your Food Profile (or what's still missing from it) and `/reset` clears it and starts Onboarding again.
 
 When starting in polling mode, the app deletes any webhook set on that bot. Don't run polling with the prod token.
 

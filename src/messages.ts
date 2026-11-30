@@ -43,14 +43,15 @@ const english: Translation = {
   somethingWentWrong: "Sorry, something went wrong on my side. Please try again.",
   onboarding: {
     questions: {
-      diet: "What do you eat? Pick one, or tell me in your own words.",
+      diet: "What do you eat: everything, vegetarian, vegan, pescatarian, or something else?",
       allergies: "Do you have any food allergies? Say none if you don't.",
       avoid:
         "Are there foods you avoid, like intolerances, religious reasons or simple dislikes? Say none if there aren't.",
       favoriteFoods: "What are your favourite dishes, foods or cuisines?",
-      spiceLevel: "How spicy do you like your food?",
+      spiceLevel: "How spicy do you like your food: not at all, mild, medium or hot?",
       drinks: "Do you drink alcohol? And what do you like to drink?",
-      adventurousness: "How adventurous are you with food?",
+      adventurousness:
+        "How adventurous are you with food: stick to favourites, a balance of familiar and new, or surprise me?",
     },
     done: "Thanks, your Food Profile is complete! Now send me a restaurant menu (a link, photos, pasted text or a PDF) and I'll tell you what to order.",
     askForMenu:
@@ -102,14 +103,15 @@ const ukrainian: Translation = {
   somethingWentWrong: "Вибач, у мене щось пішло не так. Спробуй ще раз.",
   onboarding: {
     questions: {
-      diet: "Як ти харчуєшся? Обери варіант або напиши своїми словами.",
+      diet: "Як ти харчуєшся: їси все, вегетаріанство, веганство, пескетаріанство чи щось інше?",
       allergies: "Чи маєш харчові алергії? Напиши «немає», якщо ні.",
       avoid:
         "Чи є продукти, яких ти уникаєш: через непереносимість, релігію чи просто не любиш? Напиши «немає», якщо таких нема.",
       favoriteFoods: "Які твої улюблені страви, продукти чи кухні?",
-      spiceLevel: "Наскільки гостру їжу ти любиш?",
+      spiceLevel: "Наскільки гостру їжу ти любиш: зовсім не гостру, легку, середню чи гостру?",
       drinks: "Чи п'єш ти алкоголь? І що любиш пити?",
-      adventurousness: "Наскільки сміливо ти пробуєш нові страви?",
+      adventurousness:
+        "Наскільки сміливо ти пробуєш нові страви: лише улюблене, баланс знайомого й нового чи «здивуй мене»?",
     },
     done: "Дякую, твій харчовий профіль заповнено! Тепер надішли мені меню ресторану (посилання, фото, текст або PDF), і я підкажу, що замовити.",
     askForMenu:

@@ -10,12 +10,11 @@ import {
 } from "./onboarding-history.js";
 import { messagesFor } from "./messages.js";
 import { onboardingSystemPrompt } from "./onboarding-prompt.js";
-import { type ButtonChoice, type ButtonField, buttonFieldFor } from "./profile-buttons.js";
 import { parseSaveProfileInput, SAVE_PROFILE_TOOL } from "./save-profile-tool.js";
 
 const MAX_AI_CALLS_PER_TURN = 4;
 
-export type OnboardingReply = { text: string; buttonField: ButtonField | null };
+export type OnboardingReply = { text: string };
 
 export async function startOnboarding(
   database: Database,
@@ -29,7 +28,7 @@ export async function startOnboarding(
     { role: "user", content: trigger },
     { role: "assistant", content: text },
   ]);
-  return { text, buttonField: buttonFieldFor(next) };
+  return { text };
 }
 
 export async function restartOnboarding(database: Database, user: User): Promise<OnboardingReply> {
@@ -38,28 +37,6 @@ export async function restartOnboarding(database: Database, user: User): Promise
   const question = await startOnboarding(database, user, "/reset");
   if (!question) throw new Error("A cleared Food Profile can't be complete");
   return question;
-}
-
-export async function answerWithButton(
-  database: Database,
-  user: User,
-  choice: ButtonChoice,
-): Promise<OnboardingReply | null> {
-  const wasComplete = isComplete(await findFoodProfile(database, user.id));
-  const profile = await updateFoodProfile(database, user.id, choice.changes);
-  const next = missingFields(profile)[0];
-  const messages = messagesFor(user.languageCode).onboarding;
-  if (next) {
-    const text = messages.questions[next];
-    await appendOnboardingHistory(database, user.id, [
-      { role: "user", content: choice.label },
-      { role: "assistant", content: text },
-    ]);
-    return { text, buttonField: buttonFieldFor(next) };
-  }
-  if (wasComplete) return null;
-  await clearOnboardingHistory(database, user.id);
-  return { text: messages.done, buttonField: null };
 }
 
 export async function answerDuringOnboarding(
@@ -117,14 +94,14 @@ export async function answerDuringOnboarding(
   const fallbacks = messagesFor(user.languageCode).onboarding;
   if (!next) {
     await clearOnboardingHistory(database, user.id);
-    return { text: reply || fallbacks.done, buttonField: null };
+    return { text: reply || fallbacks.done };
   }
   const question = reply || fallbacks.questions[next];
   await appendOnboardingHistory(database, user.id, [
     { role: "user", content: text },
     { role: "assistant", content: question },
   ]);
-  return { text: question, buttonField: buttonFieldFor(next) };
+  return { text: question };
 }
 
 function progressNote(profile: FoodProfile): string {

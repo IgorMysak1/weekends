@@ -7,14 +7,7 @@ import {
 import { findOrCreateUser } from "../src/users.js";
 import { testDatabase } from "./database.js";
 import { saveProfile, says, scriptedAi } from "./fake-ai.js";
-import {
-  ann,
-  buttonTapUpdate,
-  commandUpdate,
-  createTestBot,
-  sentTexts,
-  textUpdate,
-} from "./harness.js";
+import { ann, commandUpdate, createTestBot, sentTexts, textUpdate } from "./harness.js";
 
 const englishAnn = { ...ann, language_code: "en" };
 
@@ -30,13 +23,6 @@ const almostCompleteProfile: FoodProfileChanges = {
 async function givenAnnsFoodProfile(changes: FoodProfileChanges) {
   const user = await findOrCreateUser(testDatabase(), { ...englishAnn, is_bot: false });
   await updateFoodProfile(testDatabase(), user.id, changes);
-}
-
-function buttonsOf(call: { payload: Record<string, unknown> } | undefined) {
-  const markup = call?.payload.reply_markup as
-    | { inline_keyboard: { text: string; callback_data: string }[][] }
-    | undefined;
-  return markup?.inline_keyboard.flat() ?? [];
 }
 
 async function annsFoodProfile() {
@@ -123,13 +109,13 @@ describe("Onboarding", () => {
     expect((await annsFoodProfile()).allergies).toEqual([]);
   });
 
-  it("shows typing while waiting for the AI", async () => {
+  it("shows a Thinking… draft while waiting for the AI, then sends the reply", async () => {
     const bot = createTestBot({ ai: scriptedAi(says("What's your diet?")) });
 
     await bot.sendUpdate(textUpdate("Hi!", englishAnn));
 
-    expect(bot.calls.map((call) => call.method)).toEqual(["sendChatAction", "sendMessage"]);
-    expect(bot.calls[0]?.payload).toMatchObject({ action: "typing" });
+    expect(bot.calls.map((call) => call.method)).toEqual(["sendMessageDraft", "sendMessage"]);
+    expect(bot.calls[0]?.payload).toMatchObject({ chat_id: ann.id, text: "" });
   });
 
   it("tells the User something went wrong when the AI fails, without crashing", async () => {
@@ -150,7 +136,7 @@ describe("Onboarding", () => {
     expect(ai.requests[1]?.messages).toEqual([{ role: "user", content: "Hi again!" }]);
   });
 
-  it("starts after the /start greeting by asking the first missing fact, with buttons", async () => {
+  it("starts after the /start greeting by asking the first missing fact, offering the choices in the text", async () => {
     const ai = scriptedAi();
     const bot = createTestBot({ ai });
 
@@ -158,15 +144,9 @@ describe("Onboarding", () => {
 
     expect(sentTexts(bot)).toEqual([
       expect.stringMatching(/^Hi, Ann!/),
-      "What do you eat? Pick one, or tell me in your own words.",
+      "What do you eat: everything, vegetarian, vegan, pescatarian, or something else?",
     ]);
-    expect(buttonsOf(bot.calls.at(-1))).toEqual([
-      { text: "omnivore", callback_data: "profile:diet:omnivore" },
-      { text: "vegetarian", callback_data: "profile:diet:vegetarian" },
-      { text: "vegan", callback_data: "profile:diet:vegan" },
-      { text: "pescatarian", callback_data: "profile:diet:pescatarian" },
-      { text: "other", callback_data: "profile:diet:other" },
-    ]);
+    expect(bot.calls.at(-1)?.payload.reply_markup).toBeUndefined();
     expect(ai.requests).toEqual([]);
   });
 
@@ -179,7 +159,6 @@ describe("Onboarding", () => {
     expect(sentTexts(bot).at(-1)).toBe(
       "Are there foods you avoid, like intolerances, religious reasons or simple dislikes? Say none if there aren't.",
     );
-    expect(buttonsOf(bot.calls.at(-1))).toEqual([]);
   });
 
   it("doesn't start Onboarding again for a User whose Food Profile is complete", async () => {
@@ -200,78 +179,12 @@ describe("Onboarding", () => {
 
     expect(ai.requests[0]?.messages).toEqual([
       { role: "user", content: "/start" },
-      { role: "assistant", content: "What do you eat? Pick one, or tell me in your own words." },
+      {
+        role: "assistant",
+        content: "What do you eat: everything, vegetarian, vegan, pescatarian, or something else?",
+      },
       { role: "user", content: "vegan" },
     ]);
-  });
-
-  it("offers buttons under the AI's question when the next missing fact has fixed choices", async () => {
-    await givenAnnsFoodProfile({ diet: "vegan", allergies: [], avoid: [] });
-    const ai = scriptedAi(
-      saveProfile({ favoriteFoods: ["ramen"] }),
-      says("Ramen, nice! How spicy do you like it?"),
-    );
-    const bot = createTestBot({ ai });
-
-    await bot.sendUpdate(textUpdate("I love ramen", englishAnn));
-
-    expect(buttonsOf(bot.calls.at(-1)).map((button) => button.callback_data)).toEqual([
-      "profile:spiceLevel:none",
-      "profile:spiceLevel:mild",
-      "profile:spiceLevel:medium",
-      "profile:spiceLevel:hot",
-    ]);
-  });
-
-  it("fills a fact straight from a button tap, without calling the AI, and asks the next one", async () => {
-    const ai = scriptedAi();
-    const bot = createTestBot({ ai });
-
-    await bot.sendUpdate(buttonTapUpdate("profile:diet:pescatarian", englishAnn));
-
-    expect((await annsFoodProfile()).diet).toBe("pescatarian");
-    expect(ai.requests).toEqual([]);
-    expect(bot.calls.map((call) => call.method)).toEqual([
-      "answerCallbackQuery",
-      "editMessageReplyMarkup",
-      "sendMessage",
-    ]);
-    expect(sentTexts(bot)).toEqual(["Do you have any food allergies? Say none if you don't."]);
-  });
-
-  it("finishes Onboarding when a button tap answers the last missing fact", async () => {
-    await givenAnnsFoodProfile(almostCompleteProfile);
-    const bot = createTestBot();
-
-    await bot.sendUpdate(buttonTapUpdate("profile:adventurousness:balanced", englishAnn));
-
-    expect((await annsFoodProfile()).adventurousness).toBe("balanced");
-    expect(sentTexts(bot)).toEqual([
-      expect.stringMatching(/^Thanks, your Food Profile is complete!/),
-    ]);
-  });
-
-  it("lets the AI see a button answer in the conversation", async () => {
-    const ai = scriptedAi(saveProfile({ allergies: [] }), says("Any foods you avoid?"));
-    const bot = createTestBot({ ai });
-
-    await bot.sendUpdate(buttonTapUpdate("profile:diet:vegan", englishAnn));
-    await bot.sendUpdate(textUpdate("none", englishAnn));
-
-    expect(ai.requests[0]?.messages).toEqual([
-      { role: "user", content: "Diet: vegan" },
-      { role: "assistant", content: "Do you have any food allergies? Say none if you don't." },
-      { role: "user", content: "none" },
-    ]);
-  });
-
-  it("ignores a tap on a button with an unknown choice", async () => {
-    const bot = createTestBot();
-
-    await bot.sendUpdate(buttonTapUpdate("profile:diet:carnivore", englishAnn));
-
-    expect((await annsFoodProfile()).diet).toBeNull();
-    expect(bot.calls.map((call) => call.method)).toEqual(["answerCallbackQuery"]);
   });
 
   it("falls back to its own question when the AI saves but says nothing", async () => {
@@ -293,5 +206,24 @@ describe("Onboarding", () => {
     expect(sentTexts(bot)).toEqual([
       expect.stringMatching(/^Thanks, your Food Profile is complete!/),
     ]);
+  });
+
+  it("tells the AI to offer the choices when it asks about a fixed-choice fact", async () => {
+    await givenAnnsFoodProfile({
+      diet: "vegan",
+      allergies: [],
+      avoid: [],
+      favoriteFoods: ["ramen"],
+    });
+    const ai = scriptedAi(says("How spicy do you like it: not at all, mild, medium or hot?"));
+    const bot = createTestBot({ ai });
+
+    await bot.sendUpdate(textUpdate("ok", englishAnn));
+
+    expect(ai.requests[0]?.system).toContain(
+      "Ask next about: spice tolerance (none, mild, medium or hot)",
+    );
+    expect(ai.requests[0]?.system).toContain("list the choices in your question");
+    expect(bot.calls.at(-1)?.payload.reply_markup).toBeUndefined();
   });
 });

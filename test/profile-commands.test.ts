@@ -128,7 +128,7 @@ describe("/reset", () => {
     expect(await findFoodProfile(testDatabase(), userId)).toEqual(EMPTY_FOOD_PROFILE);
     expect(sentTexts(bot)).toEqual([
       expect.stringMatching(/^Your Food Profile is cleared/),
-      "What do you eat? Pick one, or tell me in your own words.",
+      "What do you eat: everything, vegetarian, vegan, pescatarian, or something else?",
       expect.stringMatching(/^Your Food Profile isn't complete yet.*• Diet/s),
     ]);
   });
@@ -143,7 +143,10 @@ describe("/reset", () => {
 
     expect(ai.requests[1]?.messages).toEqual([
       { role: "user", content: "/reset" },
-      { role: "assistant", content: "What do you eat? Pick one, or tell me in your own words." },
+      {
+        role: "assistant",
+        content: "What do you eat: everything, vegetarian, vegan, pescatarian, or something else?",
+      },
       { role: "user", content: "hello" },
     ]);
   });
