@@ -15,6 +15,13 @@ type Translation = {
   unsupportedMessageHint: string;
   somethingWentWrong: string;
   thinking: string;
+  reset: {
+    question: string;
+    confirmButton: string;
+    cancelButton: string;
+    checkProfileButton: string;
+    kept: string;
+  };
   onboarding: {
     groupHeadings: Record<QuestionGroup, string>;
     questions: Record<RequiredField, string>;
@@ -62,6 +69,14 @@ const english: Translation = {
     "🤔 Sorry, I can't read that. Send me a text message, or a menu as a link, photos or a PDF.",
   somethingWentWrong: "😕 Sorry, something went wrong on my side. Please try again.",
   thinking: "💭 Thinking",
+  reset: {
+    question:
+      "⚠️ <b>Reset your Food Profile?</b>\n\nEverything you told me about your tastes will be deleted, and we'll start Onboarding again.",
+    confirmButton: "🗑️ Yes, please reset",
+    cancelButton: "🙅 No, thanks",
+    checkProfileButton: "👤 Check my profile",
+    kept: "👍 OK, I kept your Food Profile as it is.",
+  },
   onboarding: {
     groupHeadings: {
       restrictions: "🥗 <b>Let's start with what you eat</b>",
@@ -135,6 +150,14 @@ const ukrainian: Translation = {
     "🤔 Вибач, я не можу це прочитати. Надішли мені текстове повідомлення або меню: посилання, фото чи PDF.",
   somethingWentWrong: "😕 Вибач, у мене щось пішло не так. Спробуй ще раз.",
   thinking: "💭 Думаю",
+  reset: {
+    question:
+      "⚠️ <b>Скинути твій харчовий профіль?</b>\n\nУсі дані про твої смаки буде видалено, і ми почнемо знайомство спочатку.",
+    confirmButton: "🗑️ Так, скинути",
+    cancelButton: "🙅 Ні, дякую",
+    checkProfileButton: "👤 Переглянути профіль",
+    kept: "👍 Гаразд, твій харчовий профіль залишився без змін.",
+  },
   onboarding: {
     groupHeadings: {
       restrictions: "🥗 <b>Почнімо з того, що ти їси</b>",

@@ -8,7 +8,15 @@ import { EMPTY_FOOD_PROFILE } from "../src/food-profile.js";
 import { findOrCreateUser } from "../src/users.js";
 import { testDatabase } from "./database.js";
 import { says, scriptedAi } from "./fake-ai.js";
-import { ann, commandUpdate, createTestBot, sentTexts, textUpdate } from "./harness.js";
+import {
+  ann,
+  buttonsOf,
+  buttonTapUpdate,
+  commandUpdate,
+  createTestBot,
+  sentTexts,
+  textUpdate,
+} from "./harness.js";
 
 const englishAnn = { ...ann, language_code: "en" };
 
@@ -120,19 +128,63 @@ describe("/profile", () => {
 });
 
 describe("/reset", () => {
-  it("clears the Food Profile so Onboarding starts again", async () => {
+  it("asks for confirmation with three buttons and changes nothing yet", async () => {
     const userId = await givenAnnsFoodProfile({ diet: "vegan", allergies: ["peanuts"] });
     const bot = createTestBot();
 
     await bot.sendUpdate(commandUpdate("reset", englishAnn));
-    await bot.sendUpdate(commandUpdate("profile", englishAnn));
+
+    expect(sentTexts(bot)).toEqual([
+      "⚠️ <b>Reset your Food Profile?</b>\n\nEverything you told me about your tastes will be deleted, and we'll start Onboarding again.",
+    ]);
+    expect(buttonsOf(bot.calls.at(-1))).toEqual([
+      { text: "🗑️ Yes, please reset", callback_data: "reset:confirm" },
+      { text: "🙅 No, thanks", callback_data: "reset:cancel" },
+      { text: "👤 Check my profile", callback_data: "reset:profile" },
+    ]);
+    expect((await findFoodProfile(testDatabase(), userId)).diet).toBe("vegan");
+  });
+
+  it("clears the Food Profile and starts Onboarding again when the User confirms", async () => {
+    const userId = await givenAnnsFoodProfile({ diet: "vegan", allergies: ["peanuts"] });
+    const bot = createTestBot();
+
+    await bot.sendUpdate(commandUpdate("reset", englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("reset:confirm", englishAnn));
 
     expect(await findFoodProfile(testDatabase(), userId)).toEqual(EMPTY_FOOD_PROFILE);
-    expect(sentTexts(bot)).toEqual([
+    expect(bot.calls.slice(1).map((call) => call.method)).toEqual([
+      "answerCallbackQuery",
+      "editMessageReplyMarkup",
+      "sendMessage",
+      "sendMessage",
+    ]);
+    expect(sentTexts(bot).slice(1)).toEqual([
       expect.stringMatching(/^🧹 Your Food Profile is cleared/),
       expect.stringMatching(/^🥗 <b>Let's start with what you eat<\/b>/),
-      expect.stringMatching(/isn't complete yet.*• 🥗 Diet/s),
     ]);
+  });
+
+  it("keeps the Food Profile when the User says no", async () => {
+    const userId = await givenAnnsFoodProfile({ diet: "vegan", allergies: ["peanuts"] });
+    const bot = createTestBot();
+
+    await bot.sendUpdate(commandUpdate("reset", englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("reset:cancel", englishAnn));
+
+    expect((await findFoodProfile(testDatabase(), userId)).allergies).toEqual(["peanuts"]);
+    expect(sentTexts(bot).at(-1)).toBe("👍 OK, I kept your Food Profile as it is.");
+  });
+
+  it("shows the Food Profile and nothing else when the User wants to check it", async () => {
+    const userId = await givenAnnsFoodProfile({ diet: "vegan", allergies: ["peanuts"] });
+    const bot = createTestBot();
+
+    await bot.sendUpdate(commandUpdate("reset", englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("reset:profile", englishAnn));
+
+    expect((await findFoodProfile(testDatabase(), userId)).diet).toBe("vegan");
+    expect(sentTexts(bot).slice(1)).toEqual([expect.stringMatching(/isn't complete yet/)]);
   });
 
   it("forgets the earlier Onboarding conversation", async () => {
@@ -141,6 +193,7 @@ describe("/reset", () => {
 
     await bot.sendUpdate(textUpdate("I'm vegan", englishAnn));
     await bot.sendUpdate(commandUpdate("reset", englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("reset:confirm", englishAnn));
     await bot.sendUpdate(textUpdate("hello", englishAnn));
 
     expect(ai.requests[1]?.messages).toEqual([

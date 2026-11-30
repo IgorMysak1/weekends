@@ -1,4 +1,4 @@
-import { Bot, type Context, GrammyError, matchFilter } from "grammy";
+import { Bot, type Context, GrammyError, InlineKeyboard, matchFilter } from "grammy";
 import type { BotFullInfo } from "grammy/types";
 import type { AiProvider } from "./ai-provider.js";
 import type { Database } from "./database/client.js";
@@ -58,9 +58,31 @@ export function createBot({
     ),
   );
   bot.command("reset", async (context) => {
-    const questions = await restartOnboarding(database, context.user);
-    await replyHtml(context, messagesFor(context.user.languageCode).foodProfile.cleared);
-    await replyHtml(context, questions.text);
+    const messages = messagesFor(context.user.languageCode).reset;
+    await replyHtml(context, messages.question, {
+      reply_markup: new InlineKeyboard()
+        .text(messages.confirmButton, "reset:confirm")
+        .row()
+        .text(messages.cancelButton, "reset:cancel")
+        .row()
+        .text(messages.checkProfileButton, "reset:profile"),
+    });
+  });
+  bot.callbackQuery(/^reset:(confirm|cancel|profile)$/, async (context) => {
+    await context.answerCallbackQuery();
+    await context.editMessageReplyMarkup().catch(() => {});
+    const messages = messagesFor(context.user.languageCode);
+    const choice = context.match[1];
+    if (choice === "confirm") {
+      const questions = await restartOnboarding(database, context.user);
+      await replyHtml(context, messages.foodProfile.cleared);
+      await replyHtml(context, questions.text);
+    } else if (choice === "cancel") {
+      await replyHtml(context, messages.reset.kept);
+    } else {
+      const profile = await findFoodProfile(database, context.user.id);
+      await replyHtml(context, foodProfileText(profile, context.user.languageCode));
+    }
   });
   bot.on("message:text", async (context) => {
     const messages = messagesFor(context.user.languageCode);
@@ -88,12 +110,16 @@ export function createBot({
   return bot;
 }
 
-async function replyHtml(context: BotContext, html: string) {
+async function replyHtml(
+  context: BotContext,
+  html: string,
+  { reply_markup }: { reply_markup?: InlineKeyboard } = {},
+) {
   try {
-    return await context.reply(html, { parse_mode: "HTML" });
+    return await context.reply(html, { parse_mode: "HTML", reply_markup });
   } catch (error) {
     if (!(error instanceof GrammyError) || error.error_code !== 400) throw error;
     console.error("Telegram rejected the HTML, sending plain text instead", error.description);
-    return context.reply(htmlToPlainText(html));
+    return context.reply(htmlToPlainText(html), { reply_markup });
   }
 }

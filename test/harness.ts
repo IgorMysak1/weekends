@@ -126,3 +126,26 @@ export function stickerUpdate(from: Sender = ann) {
     },
   };
 }
+
+export function buttonTapUpdate(data: string, from: Sender = ann) {
+  return {
+    callback_query: {
+      id: `callback-${nextMessageId}`,
+      from: { ...from, is_bot: false },
+      chat_instance: "chat-instance",
+      data,
+      message: {
+        ...messageWithoutText(from),
+        text: "Are you sure?",
+        from: { id: 1, is_bot: true, first_name: "Weekends Test" },
+      },
+    },
+  };
+}
+
+export function buttonsOf(call: { payload: Record<string, unknown> } | undefined) {
+  const markup = call?.payload.reply_markup as
+    | { inline_keyboard: { text: string; callback_data: string }[][] }
+    | undefined;
+  return markup?.inline_keyboard.flat() ?? [];
+}
