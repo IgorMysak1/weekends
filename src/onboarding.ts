@@ -50,6 +50,14 @@ export async function startOnboarding(
   return { text };
 }
 
+export async function currentQuestions(
+  database: Database,
+  user: User,
+): Promise<string | undefined> {
+  const next = nextQuestions(await findFoodProfile(database, user.id));
+  return next ? questionsText(next, user.languageCode) : undefined;
+}
+
 export async function restartOnboarding(database: Database, user: User): Promise<OnboardingReply> {
   await resetFoodProfile(database, user.id);
   await clearOnboardingHistory(database, user.id);

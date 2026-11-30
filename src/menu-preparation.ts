@@ -112,6 +112,9 @@ function marks(item: MenuItem): string {
     ...(item.suits ? ["suits"] : []),
     ...(item.greatToTry ? ["great to try"] : []),
     ...(item.special ? ["special"] : []),
+    ...(item.greatToTry && item.avoided?.length
+      ? [`has avoided food: ${item.avoided.join(", ")}`]
+      : []),
   ].join(", ");
 }
 
@@ -122,7 +125,7 @@ function preparationSystemPrompt(profile: FoodProfile, languageCode: string | nu
     "Always answer by calling describe_items, never with plain text. Include every item you're given.",
     "",
     `- description: what the item is, in ${language}, in one or two short lines. Translate the menu's details. When the name doesn't say what it is (e.g. Svíčková, Kulajda, Sabich), explain it. Never invent ingredients the menu doesn't mention, except to explain a well-known traditional dish. Leave it out when there's nothing to add (e.g. Coca-Cola 0.33 l). Don't add allergy warnings: the bot shows them separately.`,
-    "- note: only for items marked suits, great to try or special, a few words: why it suits the User, why it's worth trying, or what the menu says about it. Leave it out for every other item.",
+    "- note: only for items marked suits, great to try or special, a few words: why it suits the User, why it's worth trying, or what the menu says about it. Leave it out for every other item. When an item marked great to try has an avoided food, the note must say so (e.g. «ти зазвичай не їси гриби, але цю страву варто спробувати»).",
     "Plain text only: no HTML, no Markdown. Keep item names as written on the menu.",
     "Address the User informally, as a friend (Ukrainian: «ти», «тобі», never «ви», «вам»).",
     pureLanguageRule(language),

@@ -4,6 +4,7 @@ import { escapeHtml } from "./html.js";
 import {
   categoriesOf,
   hasAllergens,
+  hasAvoidedFoods,
   itemsOf,
   MENU_PARTS,
   type Menu,
@@ -46,7 +47,9 @@ export function recommendationPages(
 ): string[] {
   const messages = messagesFor(languageCode).menu;
   const allowed = (item: MenuItem) =>
-    !hasAllergens(item) && (drinksAlcohol(profile) || !item.alcoholic);
+    !hasAllergens(item) &&
+    (drinksAlcohol(profile) || !item.alcoholic) &&
+    (!hasAvoidedFoods(item) || (item.greatToTry && profile.adventurousness === "surprise_me"));
   const section = (header: string, items: MenuItem[]) =>
     [header, ...items.map((item) => itemText(item, messages))].join(BLOCK_SEPARATOR);
   const blocks = [
@@ -77,6 +80,9 @@ export function itemText(
     ...(about ? [escapeHtml(about)] : []),
     ...(hasAllergens(item)
       ? [`⚠️ ${messages.mayContain}: ${escapeHtml(item.allergens?.join(", ") ?? "")}`]
+      : []),
+    ...(hasAvoidedFoods(item)
+      ? [`🚫 ${messages.hasAvoidedFood}: ${escapeHtml(item.avoided?.join(", ") ?? "")}`]
       : []),
     ...(note ? [`${note.icon} ${escapeHtml(note.text)}`] : []),
   ];

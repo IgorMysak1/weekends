@@ -3,6 +3,7 @@ import type { MenuSession } from "./database/schema.js";
 import { isRecord, list } from "./ai-values.js";
 import { drinksAlcohol, type FoodProfile, profileFingerprint } from "./food-profile.js";
 import {
+  hasAvoidedFoods,
   type ItemJudgement,
   MENU_PARTS,
   type Menu,
@@ -69,7 +70,31 @@ const judgementProperties = {
     description:
       "Which of the User's allergies it probably contains, written exactly as in the Food Profile. Leave out when none.",
   },
+  avoided: {
+    type: "array",
+    items: { type: "string" },
+    description:
+      "Which of the User's avoided foods it probably contains, written exactly as in the Food Profile. Leave out when none.",
+  },
 };
+
+const foodMatches = (key: string, description: string) => ({
+  type: "array",
+  description,
+  items: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      id: { type: "string" },
+      [key]: {
+        type: "array",
+        items: { type: "string" },
+        description: "Written exactly as in the Food Profile.",
+      },
+    },
+    required: ["id", key],
+  },
+});
 
 const idList = (description: string) => ({
   type: "array",
@@ -125,23 +150,14 @@ export const DESCRIBE_MENU_TOOL: AiTool = {
       special: idList(
         "Ids of the items the menu itself marks as a chef's tip, house special, signature dish or bestseller.",
       ),
-      allergens: {
-        type: "array",
-        description: "Items that probably contain one of the User's allergies.",
-        items: {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            id: { type: "string" },
-            allergens: {
-              type: "array",
-              items: { type: "string" },
-              description: "Written exactly as in the Food Profile.",
-            },
-          },
-          required: ["id", "allergens"],
-        },
-      },
+      allergens: foodMatches(
+        "allergens",
+        "Items that probably contain one of the User's allergies.",
+      ),
+      avoided: foodMatches(
+        "avoided",
+        "Items that probably contain one of the User's avoided foods.",
+      ),
     },
     required: ["place", "priceDivisor", "categories", "suits"],
   },
@@ -225,16 +241,20 @@ export async function readMenu(options: ReadMenuOptions): Promise<Menu | undefin
 
 function judgedFor(menu: Menu, profile: FoodProfile): Menu {
   const noGreatToTry = profile.adventurousness === "stick_to_favorites";
+  const avoidedGreatToTry = profile.adventurousness === "surprise_me";
   return {
     ...menu,
     judgedFor: profileFingerprint(profile),
     items: menu.items.map((item) => {
       const forbidden = item.alcoholic === true && !drinksAlcohol(profile);
+      const avoidedHere = hasAvoidedFoods(item);
       const { suits, greatToTry, ...rest } = item;
       return {
         ...rest,
-        ...(suits && !forbidden ? { suits } : {}),
-        ...(greatToTry && !forbidden && !noGreatToTry ? { greatToTry } : {}),
+        ...(suits && !forbidden && !avoidedHere ? { suits } : {}),
+        ...(greatToTry && !forbidden && !noGreatToTry && (!avoidedHere || avoidedGreatToTry)
+          ? { greatToTry }
+          : {}),
       };
     }),
   };
@@ -346,13 +366,8 @@ async function describeSiteMenu(
   const greatToTry = ids(input.greatToTry);
   const special = ids(input.special);
   const alcoholicItems = ids(input.alcoholicItems);
-  const allergens = new Map<string, string[]>();
-  for (const entry of list(input.allergens)) {
-    if (!isRecord(entry)) continue;
-    const id = text(entry.id);
-    const names = strings(entry.allergens);
-    if (id && names.length > 0) allergens.set(id, names);
-  }
+  const allergens = matchesById(input.allergens, "allergens");
+  const avoided = matchesById(input.avoided, "avoided");
   return {
     place: asPlace(input.place),
     items: categories.flatMap((category) => {
@@ -372,6 +387,7 @@ async function describeSiteMenu(
             greatToTry: greatToTry.has(id),
             special: special.has(id),
             allergens: allergens.get(id) ?? [],
+            avoided: avoided.get(id) ?? [],
           }),
         };
       });
@@ -438,6 +454,7 @@ async function extractMenu(
             greatToTry: item.greatToTry === true,
             special: item.special === true,
             allergens: strings(item.allergens),
+            avoided: strings(item.avoided),
           }),
         },
       ];
@@ -460,6 +477,7 @@ function readingSystemPrompt(profile: FoodProfile, languageCode: string | null):
     "How to judge items for the User:",
     "- suits: the items the User would most likely enjoy, about a quarter of each part of the menu at most. Never an item that breaks a rule.",
     "- greatToTry: 1 to 3 items across the whole menu, never the same as suits; none when the User sticks to favourites.",
+    "- avoided: mark every item that probably contains one of the User's avoided foods.",
     "- allergens: mark every item that probably contains one of the User's allergies, even when the menu doesn't say so (e.g. pesto usually has nuts).",
     ...pickingRules(profile),
     "",
@@ -515,6 +533,17 @@ function text(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
+function matchesById(value: unknown, key: string): Map<string, string[]> {
+  const matches = new Map<string, string[]>();
+  for (const entry of list(value)) {
+    if (!isRecord(entry)) continue;
+    const id = text(entry.id);
+    const names = strings(entry[key]);
+    if (id && names.length > 0) matches.set(id, names);
+  }
+  return matches;
+}
+
 function strings(value: unknown): string[] {
   return list(value).flatMap((entry) => text(entry) ?? []);
 }
@@ -525,12 +554,14 @@ function judgement({
   greatToTry,
   special,
   allergens,
+  avoided,
 }: Required<ItemJudgement>): ItemJudgement {
   return {
     ...(alcoholic ? { alcoholic } : {}),
-    ...(suits && allergens.length === 0 ? { suits } : {}),
+    ...(suits && allergens.length === 0 && avoided.length === 0 ? { suits } : {}),
     ...(greatToTry && !suits && allergens.length === 0 ? { greatToTry } : {}),
     ...(special ? { special } : {}),
     ...(allergens.length > 0 ? { allergens } : {}),
+    ...(avoided.length > 0 ? { avoided } : {}),
   };
 }

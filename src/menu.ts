@@ -11,6 +11,7 @@ export type ItemJudgement = {
   greatToTry?: boolean;
   special?: boolean;
   allergens?: string[];
+  avoided?: string[];
 };
 
 export type MenuItem = ItemJudgement & {
@@ -49,6 +50,10 @@ export function hasAllergens(item: MenuItem): boolean {
   return (item.allergens?.length ?? 0) > 0;
 }
 
+export function hasAvoidedFoods(item: MenuItem): boolean {
+  return (item.avoided?.length ?? 0) > 0;
+}
+
 export function menuAsText(menu: Menu): string {
   const placeLine = [menu.place.name, menu.place.kind, menu.place.cuisine]
     .filter(Boolean)
@@ -78,6 +83,7 @@ function itemLine(item: MenuItem): string {
   const marks = [
     ...(item.alcoholic ? ["alcoholic"] : []),
     ...(hasAllergens(item) ? [`may contain: ${item.allergens?.join(", ")}`] : []),
+    ...(hasAvoidedFoods(item) ? [`has avoided food: ${item.avoided?.join(", ")}`] : []),
   ];
   return [
     item.name,

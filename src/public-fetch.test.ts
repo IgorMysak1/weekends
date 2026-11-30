@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPublicFetch } from "./public-fetch.js";
+import { createPublicFetch, publicLookup } from "./public-fetch.js";
 
 const addresses: Record<string, string[]> = {
   "menu.example.com": ["93.184.216.34"],
@@ -77,5 +77,13 @@ describe("createPublicFetch", () => {
     });
 
     await expect(fetchPage("https://menu.example.com/")).rejects.toThrow(/too big/);
+  });
+
+  it("refuses to connect to a host name that resolves to a private address", async () => {
+    const error = await new Promise<Error | null>((resolve) => {
+      publicLookup("localhost", {}, (lookupError) => resolve(lookupError));
+    });
+
+    expect(error?.message).toMatch(/not a public/);
   });
 });

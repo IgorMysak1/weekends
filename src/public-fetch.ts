@@ -1,5 +1,7 @@
+import { lookup as lookupCallback } from "node:dns";
 import { lookup } from "node:dns/promises";
-import { BlockList, isIP } from "node:net";
+import { BlockList, isIP, type LookupFunction } from "node:net";
+import { Agent, fetch as undiciFetch } from "undici";
 
 const MAX_REDIRECTS = 5;
 const MAX_PAGE_BYTES = 5_000_000;
@@ -31,8 +33,32 @@ for (const [network, prefix] of [
   PRIVATE_RANGES.addSubnet(network, prefix, "ipv6");
 }
 
+export const publicLookup: LookupFunction = (hostname, options, callback) => {
+  lookupCallback(hostname, { ...options, all: true }, (error, addresses) => {
+    if (error) {
+      callback(error, "", 0);
+      return;
+    }
+    const [first] = addresses;
+    if (!first || addresses.some(({ address }) => isPrivate(address))) {
+      callback(new Error(`${hostname} is not a public web address`), "", 0);
+      return;
+    }
+    if (options.all) callback(null, addresses);
+    else callback(null, first.address, first.family);
+  });
+};
+
+const publicAgent = new Agent({ connect: { lookup: publicLookup } });
+
+const pinnedFetch: FetchPage = async (input, init) =>
+  (await undiciFetch(String(input), {
+    ...(init as Parameters<typeof undiciFetch>[1]),
+    dispatcher: publicAgent,
+  })) as unknown as Response;
+
 export function createPublicFetch(
-  fetchPage: FetchPage = fetch,
+  fetchPage: FetchPage = pinnedFetch,
   lookupAddresses: LookupAddresses = lookupAll,
 ): FetchPage {
   return async (input, init) => {

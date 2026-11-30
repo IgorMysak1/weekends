@@ -60,6 +60,7 @@ type Translation = {
     rereading: string;
     nothingSuits: string;
     mayContain: string;
+    hasAvoidedFood: string;
     notes: { suits: string; greatToTry: string; special: string };
   };
   foodProfile: {
@@ -177,6 +178,7 @@ const english: Translation = {
     nothingSuits:
       "🤔 Nothing on this menu really matches your Food Profile. Have a look at the full menu, or tell me what you'd like.",
     mayContain: "May contain",
+    hasAvoidedFood: "Has what you don't eat",
     notes: { suits: "Suits your taste", greatToTry: "Worth trying", special: "House special" },
   },
   foodProfile: {
@@ -303,6 +305,7 @@ const ukrainian: Translation = {
     nothingSuits:
       "🤔 У цьому меню немає нічого, що добре пасує твоєму профілю. Переглянь усе меню або напиши, чого тобі хочеться.",
     mayContain: "Може містити",
+    hasAvoidedFood: "Є те, що ти не їси",
     notes: {
       suits: "Тобі має сподобатися",
       greatToTry: "Варто спробувати",

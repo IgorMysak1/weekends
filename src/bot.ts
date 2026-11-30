@@ -27,6 +27,7 @@ import { messagesFor } from "./messages.js";
 import {
   answerAfterOnboarding,
   answerDuringOnboarding,
+  currentQuestions,
   restartOnboarding,
   startOnboarding,
 } from "./onboarding.js";
@@ -192,10 +193,12 @@ export function createBot({
     });
   };
 
-  const menuReply = async (context: BotContext, session: MenuSession): Promise<BotReply> =>
-    session.pending
-      ? { text: messagesFor(context.user.languageCode).menu.savedForLater }
-      : readAndShowMenu(context, session);
+  const menuReply = async (context: BotContext, session: MenuSession): Promise<BotReply> => {
+    if (!session.pending) return readAndShowMenu(context, session);
+    const questions = await currentQuestions(database, context.user);
+    const savedForLater = messagesFor(context.user.languageCode).menu.savedForLater;
+    return { text: [savedForLater, ...(questions ? [questions] : [])].join("\n\n") };
+  };
 
   const receiveMenu = async (context: BotContext, menu: NewMenu) => {
     const pending = !(await isOnboardingFinished(database, context.user.id));

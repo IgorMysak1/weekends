@@ -2,7 +2,7 @@ import type { AiProvider } from "./ai-provider.js";
 import { isRecord, list, shortText } from "./ai-values.js";
 import { drinksAlcohol, type FoodProfile, hasAllergies } from "./food-profile.js";
 import { escapeHtml } from "./html.js";
-import { hasAllergens, type Menu, menuAsText, type MenuItem } from "./menu.js";
+import { hasAllergens, hasAvoidedFoods, type Menu, menuAsText, type MenuItem } from "./menu.js";
 import { itemText } from "./menu-pages.js";
 import { messagesFor } from "./messages.js";
 import {
@@ -37,13 +37,18 @@ export async function recommend({
   const call = response.toolCalls.find((toolCall) => toolCall.name === RECOMMENDATION_TOOL.name);
   if (!call) throw new Error("The AI didn't return a Recommendation");
   const input = isRecord(call.input) ? call.input : {};
-  const picks = picksOnMenu(input.picks, menu, profile).slice(0, MAX_PICKS);
+  const picks = picksOnMenu(input.picks, menu, profile)
+    .filter((pick) => !hasAvoidedFoods(pick.item))
+    .slice(0, MAX_PICKS);
   const chosen = new Set(picks.map((pick) => pick.item));
   const greatToTry =
     profile.adventurousness === "stick_to_favorites"
       ? []
       : picksOnMenu(input.greatToTry, menu, profile)
           .filter((pick) => !chosen.has(pick.item))
+          .filter(
+            (pick) => !hasAvoidedFoods(pick.item) || profile.adventurousness === "surprise_me",
+          )
           .slice(0, MAX_GREAT_TO_TRY);
   const note = shortText(input.note);
   const messages = messagesFor(languageCode).menu;

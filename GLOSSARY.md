@@ -43,7 +43,7 @@ The short first answer to a **Menu**: the place and its cuisine, how many dishes
 _Avoid_: Overview, preview
 
 **Full Menu**:
-Every item of a **Menu** in the menu's order, with its original name, price and a description in the **User**'s language, sent in pages when it's long. Only items worth it get a short note (suits you, great to try, house special), and every item that may contain an **Allergy** is marked.
+Every item of a **Menu** in the menu's order, with its original name, price and a description in the **User**'s language, sent in pages when it's long. Only items worth it get a short note (suits you, great to try, house special), and every item that may contain an **Allergy** or an **Avoided Food** is marked.
 _Avoid_: Menu list, catalogue
 
 **Recommendation**:

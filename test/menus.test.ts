@@ -52,7 +52,7 @@ const oasisMenu = {
           suits: true,
         },
         { name: "Shawarma with Fries", price: "230 CZK" },
-        { name: "Mega Shawarma", price: "280 CZK", special: true },
+        { name: "Mega Shawarma", price: "280 CZK", special: true, avoided: ["mushrooms"] },
       ],
     },
     {
@@ -437,7 +437,8 @@ describe("Full menu", () => {
         "<b>Shawarma with Fries</b> · 230 CZK",
         "",
         "<b>Mega Shawarma</b> · 280 CZK",
-        "<blockquote>⭐ House special</blockquote>",
+        "<blockquote>🚫 Has what you don't eat: mushrooms",
+        "⭐ House special</blockquote>",
         "",
         "<b><u>Grill</u></b>",
         "<b>Shish Taouk Plate</b> · 290 CZK",
@@ -602,6 +603,70 @@ describe("What suits me", () => {
     expect(sentTexts(bot).at(-1)).not.toContain("GREAT TO TRY");
   });
 
+  it("marks avoided foods and keeps them out of what suits the User", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const mushroomMenu = {
+      place: {},
+      categories: [
+        {
+          name: "Soups",
+          part: "food",
+          items: [
+            { name: "Kulajda", suits: true, avoided: ["mushrooms"] },
+            { name: "Goulash", suits: true },
+          ],
+        },
+      ],
+    };
+    const { bot, sessionId } = await botWithMenu(mushroomMenu, describesItems([]));
+
+    await bot.sendUpdate(buttonTapUpdate(`menu:fullMenu:${sessionId}:1`, englishAnn));
+    const fullMenu = sentTexts(bot).at(-1);
+    await bot.sendUpdate(buttonTapUpdate(`menu:recommendation:${sessionId}:1`, englishAnn));
+
+    expect(fullMenu).toContain(
+      "<b>Kulajda</b>\n<blockquote>🚫 Has what you don't eat: mushrooms</blockquote>",
+    );
+    expect(sentTexts(bot).at(-1)).toContain("<b>Goulash</b>");
+    expect(sentTexts(bot).at(-1)).not.toContain("Kulajda");
+  });
+
+  it("suggests an avoided food only as great to try, labelled, for a User who likes surprises", async () => {
+    await givenAnnsFoodProfile({ ...completeProfile, adventurousness: "surprise_me" });
+    const ai = scriptedAi(
+      readsMenu({
+        place: {},
+        categories: [
+          {
+            name: "Starters",
+            part: "food",
+            items: [
+              { name: "Cauliflower and mushrooms", greatToTry: true, avoided: ["mushrooms"] },
+            ],
+          },
+        ],
+      }),
+      describesItems([{ id: "i1", note: "You usually skip mushrooms, but this one is worth it" }]),
+    );
+    const bot = createTestBot({ ai });
+    await bot.sendUpdate(photoUpdate(englishAnn));
+    await bot.settle();
+    const session = await findActiveMenuSession(testDatabase(), await annsUserId());
+
+    await bot.sendUpdate(buttonTapUpdate(`menu:recommendation:${session?.id}:1`, englishAnn));
+
+    expect(ai.requests[1]?.messages[0]?.content).toContain(
+      "great to try, has avoided food: mushrooms",
+    );
+    expect(sentTexts(bot).at(-1)).toContain(
+      [
+        "<b>Cauliflower and mushrooms</b>",
+        "<blockquote>🚫 Has what you don't eat: mushrooms",
+        "🎲 You usually skip mushrooms, but this one is worth it</blockquote>",
+      ].join("\n"),
+    );
+  });
+
   it("says so honestly when nothing suits the User", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const { bot, sessionId } = await botWithMenu(
@@ -659,6 +724,7 @@ describe("A typed wish", () => {
         picks: [
           { name: "ayran", why: "Cold and salty, great with grill" },
           { name: "Lemonade", why: "Not on the menu" },
+          { name: "Mega Shawarma", why: "Has mushrooms" },
           { name: "Baklava", why: "Has nuts" },
         ],
         greatToTry: [{ name: "Pilsner Urquell", why: "A Czech classic" }],
@@ -702,7 +768,7 @@ describe("Menu during Onboarding", () => {
 
     await bot.sendUpdate(photoUpdate(englishAnn, { fileId: "early-menu" }));
 
-    expect(sentTexts(bot)).toEqual([expect.stringContaining("Got your menu!")]);
+    expect(sentTexts(bot)).toEqual([expect.stringMatching(/Got your menu![\s\S]*\n\n.*drink/)]);
     expect(ai.requests).toEqual([]);
 
     await bot.sendUpdate(textUpdate("Beer, craft please", englishAnn));
