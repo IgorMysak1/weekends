@@ -57,3 +57,24 @@ function isAnswered(profile: FoodProfile, field: RequiredField): boolean {
   if (field === "favoriteFoods") return (profile.favoriteFoods?.length ?? 0) > 0;
   return profile[field] !== null;
 }
+
+export const QUESTION_GROUPS = {
+  restrictions: ["diet", "allergies", "avoid"],
+  tastes: ["favoriteFoods", "spiceLevel", "adventurousness"],
+  drinks: ["drinks"],
+} as const satisfies Record<string, readonly RequiredField[]>;
+
+export type QuestionGroup = keyof typeof QUESTION_GROUPS;
+
+export type NextQuestions = { group: QuestionGroup; fields: RequiredField[] };
+
+export function nextQuestions(profile: FoodProfile): NextQuestions | null {
+  const missing = missingFields(profile);
+  for (const [group, fields] of Object.entries(QUESTION_GROUPS)) {
+    const missingInGroup = fields.filter((field) => missing.includes(field));
+    if (missingInGroup.length > 0) {
+      return { group: group as QuestionGroup, fields: missingInGroup };
+    }
+  }
+  return null;
+}

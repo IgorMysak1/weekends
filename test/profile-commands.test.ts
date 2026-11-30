@@ -26,14 +26,14 @@ describe("/profile", () => {
 
     expect(sentTexts(bot)).toEqual([
       [
-        "Your Food Profile isn't complete yet. Still missing:",
-        "• Diet",
-        "• Allergies",
-        "• Foods you avoid",
-        "• Favourite foods",
-        "• Spice level",
-        "• Drinks",
-        "• Adventurousness",
+        "📝 <b>Your Food Profile isn't complete yet.</b> Still missing:",
+        "• 🥗 Diet",
+        "• ⚠️ Allergies",
+        "• 🚫 Don't eat",
+        "• ❤️ Favourites",
+        "• 🌶️ Spice level",
+        "• 🍷 Drinks",
+        "• 🎲 Adventurousness",
       ].join("\n"),
     ]);
   });
@@ -46,12 +46,12 @@ describe("/profile", () => {
 
     expect(sentTexts(bot)).toEqual([
       [
-        "Your Food Profile isn't complete yet. Still missing:",
-        "• Foods you avoid",
-        "• Favourite foods",
-        "• Spice level",
-        "• Drinks",
-        "• Adventurousness",
+        "📝 <b>Your Food Profile isn't complete yet.</b> Still missing:",
+        "• 🚫 Don't eat",
+        "• ❤️ Favourites",
+        "• 🌶️ Spice level",
+        "• 🍷 Drinks",
+        "• 🎲 Adventurousness",
       ].join("\n"),
     ]);
   });
@@ -74,16 +74,18 @@ describe("/profile", () => {
 
     expect(sentTexts(bot)).toEqual([
       [
-        "Your Food Profile:",
+        "👤 <b>Your Food Profile</b>",
         "",
-        "Diet: other (no red meat)",
-        "Allergies: peanuts, shrimp",
-        "Foods you avoid: none",
-        "Favourite foods: pad thai, sushi",
-        "Spice level: hot",
-        "Drinks: alcohol, dry white wine",
-        "Adventurousness: surprise me",
-        "Budget: up to 30 EUR",
+        "🥗 <b>Diet:</b> other (no red meat)",
+        "⚠️ <b>Allergies:</b> peanuts, shrimp",
+        "🚫 <b>Don't eat:</b> none",
+        "❤️ <b>Favourites:</b> pad thai, sushi",
+        "🌶️ <b>Spice level:</b> hot",
+        "🍷 <b>Drinks:</b> alcohol, dry white wine",
+        "🎲 <b>Adventurousness:</b> surprise me",
+        "💰 <b>Budget:</b> up to 30 EUR",
+        "",
+        "<i>Want to change something? Just tell me.</i>",
       ].join("\n"),
     ]);
   });
@@ -103,7 +105,7 @@ describe("/profile", () => {
 
     await bot.sendUpdate(commandUpdate("profile", englishAnn));
 
-    expect(sentTexts(bot)).toEqual([expect.stringContaining("Diet: vegan\n")]);
+    expect(sentTexts(bot)).toEqual([expect.stringContaining("🥗 <b>Diet:</b> vegan\n")]);
   });
 
   it("shows the Food Profile in Ukrainian for a Ukrainian User", async () => {
@@ -112,7 +114,7 @@ describe("/profile", () => {
     await bot.sendUpdate(commandUpdate("profile", { ...ann, language_code: "uk" }));
 
     expect(sentTexts(bot)).toEqual([
-      expect.stringMatching(/^Твій харчовий профіль ще не заповнений/),
+      expect.stringMatching(/^📝 <b>Твій харчовий профіль ще не заповнений/),
     ]);
   });
 });
@@ -127,9 +129,9 @@ describe("/reset", () => {
 
     expect(await findFoodProfile(testDatabase(), userId)).toEqual(EMPTY_FOOD_PROFILE);
     expect(sentTexts(bot)).toEqual([
-      expect.stringMatching(/^Your Food Profile is cleared/),
-      "What do you eat: everything, vegetarian, vegan, pescatarian, or something else?",
-      expect.stringMatching(/^Your Food Profile isn't complete yet.*• Diet/s),
+      expect.stringMatching(/^🧹 Your Food Profile is cleared/),
+      expect.stringMatching(/^🥗 <b>Let's start with what you eat<\/b>/),
+      expect.stringMatching(/isn't complete yet.*• 🥗 Diet/s),
     ]);
   });
 
@@ -145,7 +147,7 @@ describe("/reset", () => {
       { role: "user", content: "/reset" },
       {
         role: "assistant",
-        content: "What do you eat: everything, vegetarian, vegan, pescatarian, or something else?",
+        content: expect.stringMatching(/^🥗 <b>Let's start with what you eat<\/b>/),
       },
       { role: "user", content: "hello" },
     ]);

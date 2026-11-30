@@ -1,5 +1,6 @@
-import { type FoodProfile, missingFields } from "./food-profile.js";
-import { messagesFor } from "./messages.js";
+import { type FoodProfile, missingFields, type NextQuestions } from "./food-profile.js";
+import { escapeHtml } from "./html.js";
+import { FIELD_ICONS, messagesFor } from "./messages.js";
 
 export function foodProfileText(profile: FoodProfile, languageCode: string | null): string {
   const messages = messagesFor(languageCode).foodProfile;
@@ -7,39 +8,77 @@ export function foodProfileText(profile: FoodProfile, languageCode: string | nul
   if (missing.length > 0) {
     return [
       messages.incompleteHeading,
-      ...missing.map((field) => `• ${messages.fields[field]}`),
+      ...missing.map((field) => `• ${FIELD_ICONS[field]} ${messages.fields[field]}`),
     ].join("\n");
   }
+  return [
+    messages.heading,
+    "",
+    ...foodProfileLines(profile, languageCode),
+    "",
+    messages.footer,
+  ].join("\n");
+}
 
+export function foodProfileSummary(profile: FoodProfile, languageCode: string | null): string {
+  const messages = messagesFor(languageCode).onboarding;
+  return [
+    messages.summaryHeading,
+    "",
+    ...foodProfileLines(profile, languageCode),
+    "",
+    messages.summaryFooter,
+  ].join("\n");
+}
+
+export function questionsText(next: NextQuestions, languageCode: string | null): string {
+  const messages = messagesFor(languageCode).onboarding;
+  const questions = next.fields.map((field) => messages.questions[field]);
+  const numbered =
+    questions.length > 1
+      ? questions.map((question, index) => `${index + 1}. ${question}`)
+      : questions;
+  return [
+    messages.groupHeadings[next.group],
+    "",
+    numbered.join("\n"),
+    ...(next.group === "drinks" ? ["", messages.optionalExtras] : []),
+    ...(questions.length > 1 ? ["", messages.answerTogetherHint] : []),
+  ].join("\n");
+}
+
+function foodProfileLines(profile: FoodProfile, languageCode: string | null): string[] {
+  const messages = messagesFor(languageCode).foodProfile;
   const formatList = (items: string[] | null) => (items?.length ? items.join(", ") : messages.none);
-  const lines: [string, string | null][] = [
+  const values: [keyof typeof FIELD_ICONS, string | null][] = [
     [
-      messages.fields.diet,
+      "diet",
       profile.diet &&
         messages.diets[profile.diet] +
           (profile.diet === "other" && profile.dietNote ? ` (${profile.dietNote})` : ""),
     ],
-    [messages.fields.allergies, formatList(profile.allergies)],
-    [messages.fields.avoid, formatList(profile.avoid)],
-    [messages.fields.favoriteFoods, formatList(profile.favoriteFoods)],
-    [messages.fields.spiceLevel, profile.spiceLevel && messages.spiceLevels[profile.spiceLevel]],
+    ["allergies", formatList(profile.allergies)],
+    ["avoid", formatList(profile.avoid)],
+    ["favoriteFoods", formatList(profile.favoriteFoods)],
+    ["spiceLevel", profile.spiceLevel && messages.spiceLevels[profile.spiceLevel]],
     [
-      messages.fields.drinks,
+      "drinks",
       profile.drinks &&
         [profile.drinks.alcohol ? messages.alcohol : messages.noAlcohol, profile.drinks.preferences]
           .filter(Boolean)
           .join(", "),
     ],
     [
-      messages.fields.adventurousness,
+      "adventurousness",
       profile.adventurousness && messages.adventurousness[profile.adventurousness],
     ],
-    [messages.fields.budget, profile.budget],
-    [messages.fields.notes, profile.notes],
+    ["budget", profile.budget],
+    ["notes", profile.notes],
   ];
-  return [
-    messages.heading,
-    "",
-    ...lines.filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`),
-  ].join("\n");
+  return values
+    .filter(([, value]) => value)
+    .map(
+      ([field, value]) =>
+        `${FIELD_ICONS[field]} <b>${messages.fields[field]}:</b> ${escapeHtml(value ?? "")}`,
+    );
 }

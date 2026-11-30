@@ -2,9 +2,11 @@ import type {
   Adventurousness,
   Diet,
   FoodProfile,
+  QuestionGroup,
   RequiredField,
   SpiceLevel,
 } from "./food-profile.js";
+import { escapeHtml } from "./html.js";
 
 type FoodProfileFieldLabel = Exclude<keyof FoodProfile, "dietNote">;
 
@@ -12,13 +14,19 @@ type Translation = {
   greeting: (firstName: string) => string;
   unsupportedMessageHint: string;
   somethingWentWrong: string;
+  thinking: string;
   onboarding: {
+    groupHeadings: Record<QuestionGroup, string>;
     questions: Record<RequiredField, string>;
-    done: string;
+    optionalExtras: string;
+    answerTogetherHint: string;
+    summaryHeading: string;
+    summaryFooter: string;
     askForMenu: string;
   };
   foodProfile: {
     heading: string;
+    footer: string;
     incompleteHeading: string;
     cleared: string;
     none: string;
@@ -31,44 +39,69 @@ type Translation = {
   };
 };
 
+export const FIELD_ICONS: Record<FoodProfileFieldLabel, string> = {
+  diet: "🥗",
+  allergies: "⚠️",
+  avoid: "🚫",
+  favoriteFoods: "❤️",
+  spiceLevel: "🌶️",
+  drinks: "🍷",
+  adventurousness: "🎲",
+  budget: "💰",
+  notes: "📝",
+};
+
 const english: Translation = {
   greeting: (firstName) =>
     [
-      `Hi, ${firstName}! I help you decide what to order.`,
-      "First I'll ask a few quick questions about your tastes: your diet, allergies, foods you avoid and what you love.",
-      "Then, at a restaurant, send me the menu (a link, photos, pasted text or a PDF) and I'll tell you what to order.",
+      `👋 <b>Hi, ${escapeHtml(firstName)}!</b> I help you decide what to order.`,
+      "First, a few quick questions about your tastes, in 3 short steps.",
+      "Then, at a restaurant, send me the menu 📸 (a link, photos, pasted text or a PDF) and I'll tell you what to order.",
     ].join("\n\n"),
   unsupportedMessageHint:
-    "Sorry, I can't read that. Send me a text message, or a menu as a link, photos or a PDF.",
-  somethingWentWrong: "Sorry, something went wrong on my side. Please try again.",
+    "🤔 Sorry, I can't read that. Send me a text message, or a menu as a link, photos or a PDF.",
+  somethingWentWrong: "😕 Sorry, something went wrong on my side. Please try again.",
+  thinking: "💭 Thinking…",
   onboarding: {
-    questions: {
-      diet: "What do you eat: everything, vegetarian, vegan, pescatarian, or something else?",
-      allergies: "Do you have any food allergies? Say none if you don't.",
-      avoid:
-        "Are there foods you avoid, like intolerances, religious reasons or simple dislikes? Say none if there aren't.",
-      favoriteFoods: "What are your favourite dishes, foods or cuisines?",
-      spiceLevel: "How spicy do you like your food: not at all, mild, medium or hot?",
-      drinks: "Do you drink alcohol? And what do you like to drink?",
-      adventurousness:
-        "How adventurous are you with food: stick to favourites, a balance of familiar and new, or surprise me?",
+    groupHeadings: {
+      restrictions: "🥗 <b>Let's start with what you eat</b>",
+      tastes: "❤️ <b>Now, what you love</b>",
+      drinks: "🍷 <b>Last step: drinks</b>",
     },
-    done: "Thanks, your Food Profile is complete! Now send me a restaurant menu (a link, photos, pasted text or a PDF) and I'll tell you what to order.",
+    questions: {
+      diet: "What's your diet: you eat everything, vegetarian, vegan, pescatarian, or something else?",
+      allergies: "Do you have any food allergies?",
+      avoid:
+        "Is there anything you don't eat (an intolerance, religion, or you just don't like it)?",
+      favoriteFoods: "What are your favourite dishes or cuisines?",
+      spiceLevel: "How spicy do you like it: not at all, mild, medium or hot?",
+      adventurousness:
+        "How adventurous are you: stick to favourites, a balance of familiar and new, or surprise me?",
+      drinks: "Do you drink alcohol? What do you like to drink?",
+    },
+    optionalExtras:
+      "<i>If you like, also tell me your usual budget or anything else I should know.</i>",
+    answerTogetherHint:
+      '<i>You can answer everything in one message, e.g. "I eat everything, allergic to nuts, don\'t like mushrooms".</i>',
+    summaryHeading: "✅ <b>Your Food Profile is ready!</b>",
+    summaryFooter:
+      "Anything to fix? Just write it, e.g. <i>\"I'm not allergic to nuts anymore\"</i>.\nIf everything's right, send me a restaurant menu 📸",
     askForMenu:
-      "Your Food Profile is ready. Send me a restaurant menu (a link, photos, pasted text or a PDF) and I'll tell you what to order.",
+      "📸 Send me a restaurant menu (a link, photos, pasted text or a PDF) and I'll tell you what to order.",
   },
   foodProfile: {
-    heading: "Your Food Profile:",
-    incompleteHeading: "Your Food Profile isn't complete yet. Still missing:",
-    cleared: "Your Food Profile is cleared. Let's start over: I'll ask about your tastes again.",
+    heading: "👤 <b>Your Food Profile</b>",
+    footer: "<i>Want to change something? Just tell me.</i>",
+    incompleteHeading: "📝 <b>Your Food Profile isn't complete yet.</b> Still missing:",
+    cleared: "🧹 Your Food Profile is cleared. Let's start over!",
     none: "none",
     alcohol: "alcohol",
     noAlcohol: "no alcohol",
     fields: {
       diet: "Diet",
       allergies: "Allergies",
-      avoid: "Foods you avoid",
-      favoriteFoods: "Favourite foods",
+      avoid: "Don't eat",
+      favoriteFoods: "Favourites",
       spiceLevel: "Spice level",
       drinks: "Drinks",
       adventurousness: "Adventurousness",
@@ -76,13 +109,13 @@ const english: Translation = {
       notes: "Notes",
     },
     diets: {
-      omnivore: "omnivore",
+      omnivore: "eat everything",
       vegetarian: "vegetarian",
       vegan: "vegan",
       pescatarian: "pescatarian",
       other: "other",
     },
-    spiceLevels: { none: "none", mild: "mild", medium: "medium", hot: "hot" },
+    spiceLevels: { none: "not spicy", mild: "mild", medium: "medium", hot: "hot" },
     adventurousness: {
       stick_to_favorites: "stick to favourites",
       balanced: "balanced",
@@ -94,41 +127,54 @@ const english: Translation = {
 const ukrainian: Translation = {
   greeting: (firstName) =>
     [
-      `Привіт, ${firstName}! Я допомагаю вирішити, що замовити.`,
-      "Спершу я поставлю кілька коротких запитань про твої смаки: харчування, алергії, продукти, яких ти уникаєш, і що ти любиш.",
-      "Потім у ресторані надішли мені меню (посилання, фото, текст або PDF), і я підкажу, що замовити.",
+      `👋 <b>Привіт, ${escapeHtml(firstName)}!</b> Я допомагаю вирішити, що замовити.`,
+      "Спершу кілька коротких запитань про твої смаки, у 3 кроки.",
+      "Потім у ресторані надішли мені меню 📸 (посилання, фото, текст або PDF), і я підкажу, що замовити.",
     ].join("\n\n"),
   unsupportedMessageHint:
-    "Вибач, я не можу це прочитати. Надішли мені текстове повідомлення або меню: посилання, фото чи PDF.",
-  somethingWentWrong: "Вибач, у мене щось пішло не так. Спробуй ще раз.",
+    "🤔 Вибач, я не можу це прочитати. Надішли мені текстове повідомлення або меню: посилання, фото чи PDF.",
+  somethingWentWrong: "😕 Вибач, у мене щось пішло не так. Спробуй ще раз.",
+  thinking: "💭 Думаю…",
   onboarding: {
+    groupHeadings: {
+      restrictions: "🥗 <b>Почнімо з того, що ти їси</b>",
+      tastes: "❤️ <b>Тепер про те, що ти любиш</b>",
+      drinks: "🍷 <b>Останній крок: напої</b>",
+    },
     questions: {
       diet: "Як ти харчуєшся: їси все, вегетаріанство, веганство, пескетаріанство чи щось інше?",
-      allergies: "Чи маєш харчові алергії? Напиши «немає», якщо ні.",
-      avoid:
-        "Чи є продукти, яких ти уникаєш: через непереносимість, релігію чи просто не любиш? Напиши «немає», якщо таких нема.",
-      favoriteFoods: "Які твої улюблені страви, продукти чи кухні?",
-      spiceLevel: "Наскільки гостру їжу ти любиш: зовсім не гостру, легку, середню чи гостру?",
-      drinks: "Чи п'єш ти алкоголь? І що любиш пити?",
+      allergies: "Чи маєш харчові алергії?",
+      avoid: "Чи є щось, чого ти не їси (непереносимість, релігія або просто не любиш)?",
+      favoriteFoods: "Які твої улюблені страви чи кухні?",
+      spiceLevel:
+        "Наскільки гостре ти любиш: зовсім не гостре, легка гострота, середня чи дуже гостре?",
       adventurousness:
-        "Наскільки сміливо ти пробуєш нові страви: лише улюблене, баланс знайомого й нового чи «здивуй мене»?",
+        "Наскільки сміливо ти пробуєш нове: лише улюблене, баланс знайомого й нового чи «здивуй мене»?",
+      drinks: "Чи п'єш ти алкоголь? Що любиш пити?",
     },
-    done: "Дякую, твій харчовий профіль заповнено! Тепер надішли мені меню ресторану (посилання, фото, текст або PDF), і я підкажу, що замовити.",
+    optionalExtras:
+      "<i>За бажанням розкажи також про звичний бюджет або будь-що інше, що мені варто знати.</i>",
+    answerTogetherHint:
+      "<i>Можна відповісти на все одним повідомленням, наприклад: «Їм усе, алергія на горіхи, не люблю гриби».</i>",
+    summaryHeading: "✅ <b>Твій харчовий профіль готовий!</b>",
+    summaryFooter:
+      "Щось виправити? Просто напиши, наприклад: <i>«У мене більше немає алергії на горіхи»</i>.\nЯкщо все правильно, надішли мені меню ресторану 📸",
     askForMenu:
-      "Твій харчовий профіль готовий. Надішли мені меню ресторану (посилання, фото, текст або PDF), і я підкажу, що замовити.",
+      "📸 Надішли мені меню ресторану (посилання, фото, текст або PDF), і я підкажу, що замовити.",
   },
   foodProfile: {
-    heading: "Твій харчовий профіль:",
-    incompleteHeading: "Твій харчовий профіль ще не заповнений. Бракує:",
-    cleared: "Твій харчовий профіль очищено. Почнімо спочатку: я знову розпитаю про твої смаки.",
+    heading: "👤 <b>Твій харчовий профіль</b>",
+    footer: "<i>Хочеш щось змінити? Просто напиши.</i>",
+    incompleteHeading: "📝 <b>Твій харчовий профіль ще не заповнений.</b> Бракує:",
+    cleared: "🧹 Твій харчовий профіль очищено. Почнімо спочатку!",
     none: "немає",
     alcohol: "алкоголь",
     noAlcohol: "без алкоголю",
     fields: {
       diet: "Харчування",
       allergies: "Алергії",
-      avoid: "Чого уникаєш",
-      favoriteFoods: "Улюблені страви",
+      avoid: "Не їси",
+      favoriteFoods: "Улюблене",
       spiceLevel: "Гострота",
       drinks: "Напої",
       adventurousness: "Готовність до нового",

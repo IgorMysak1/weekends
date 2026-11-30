@@ -25,6 +25,13 @@ export function createTestBot({ ai = scriptedAi() }: { ai?: AiProvider } = {}) {
 
   bot.api.config.use(async (_previous, method, payload) => {
     calls.push({ method, payload: payload as Record<string, unknown> });
+    if (hasBrokenHtml(payload as Record<string, unknown>)) {
+      return {
+        ok: false,
+        error_code: 400,
+        description: "Bad Request: can't parse entities",
+      } as never;
+    }
     return { ok: true, result: fakeResult(method, payload) } as never;
   });
 
@@ -34,6 +41,15 @@ export function createTestBot({ ai = scriptedAi() }: { ai?: AiProvider } = {}) {
     sendUpdate: (update: Omit<Update, "update_id">) =>
       bot.handleUpdate({ update_id: nextUpdateId++, ...update }),
   };
+}
+
+function hasBrokenHtml(payload: Record<string, unknown>): boolean {
+  if (payload.parse_mode !== "HTML" || typeof payload.text !== "string") return false;
+  const text = payload.text;
+  const count = (pattern: RegExp) => text.match(pattern)?.length ?? 0;
+  return ["b", "i"].some(
+    (tag) => count(new RegExp(`<${tag}>`, "g")) !== count(new RegExp(`</${tag}>`, "g")),
+  );
 }
 
 function fakeResult(method: string, payload: unknown): unknown {

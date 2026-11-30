@@ -1,4 +1,5 @@
 import type { Api } from "grammy";
+import { htmlToPlainText } from "./html.js";
 
 const DRAFT_LIFETIME_REFRESH_MILLISECONDS = 20_000;
 const MAX_DRAFT_LENGTH = 4096;
@@ -12,10 +13,13 @@ export function startReplyDraft(
   api: Api,
   chatId: number,
   draftId: number,
-  updateIntervalMilliseconds: number,
+  {
+    placeholder,
+    updateIntervalMilliseconds,
+  }: { placeholder: string; updateIntervalMilliseconds: number },
 ): ReplyDraft {
   let queue: Promise<void> = Promise.resolve();
-  let latest = "";
+  let latest = placeholder;
   let lastSent: string | undefined;
   let lastScheduledAt = 0;
   let trailingUpdate: ReturnType<typeof setTimeout> | undefined;
@@ -32,7 +36,7 @@ export function startReplyDraft(
     });
   };
 
-  send("");
+  send(placeholder);
   const keepAlive = setInterval(
     () => send(latest, { force: true }),
     DRAFT_LIFETIME_REFRESH_MILLISECONDS,
@@ -40,7 +44,7 @@ export function startReplyDraft(
 
   return {
     update(textSoFar) {
-      latest = textSoFar.slice(0, MAX_DRAFT_LENGTH);
+      latest = htmlToPlainText(textSoFar).slice(0, MAX_DRAFT_LENGTH) || placeholder;
       if (trailingUpdate) return;
       const wait = updateIntervalMilliseconds - (Date.now() - lastScheduledAt);
       if (wait <= 0) {

@@ -26,7 +26,7 @@ describe("unsupported messages", () => {
     expect(bot.calls).toEqual([
       {
         method: "sendMessage",
-        payload: expect.objectContaining({ text: expect.stringMatching(/^Вибач.*меню/s) }),
+        payload: expect.objectContaining({ text: expect.stringMatching(/^🤔 Вибач.*меню/s) }),
       },
     ]);
   });

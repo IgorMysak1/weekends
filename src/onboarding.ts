@@ -1,18 +1,20 @@
 import type { AiContent, AiMessage, AiProvider, OnText } from "./ai-provider.js";
 import type { Database } from "./database/client.js";
 import type { User } from "./database/schema.js";
-import { type FoodProfile, isComplete, missingFields } from "./food-profile.js";
+import { type FoodProfile, isComplete, missingFields, nextQuestions } from "./food-profile.js";
 import { findFoodProfile, resetFoodProfile, updateFoodProfile } from "./food-profile-store.js";
+import { foodProfileSummary, questionsText } from "./food-profile-text.js";
+import { messagesFor } from "./messages.js";
 import {
   appendOnboardingHistory,
   clearOnboardingHistory,
   loadOnboardingHistory,
 } from "./onboarding-history.js";
-import { messagesFor } from "./messages.js";
-import { onboardingSystemPrompt } from "./onboarding-prompt.js";
+import { onboardingSystemPrompt, profileChatSystemPrompt } from "./onboarding-prompt.js";
 import { parseSaveProfileInput, SAVE_PROFILE_TOOL } from "./save-profile-tool.js";
 
 const MAX_AI_CALLS_PER_TURN = 4;
+const PARAGRAPH_BREAK = "\n\n";
 
 export type OnboardingReply = { text: string };
 
@@ -21,9 +23,9 @@ export async function startOnboarding(
   user: User,
   trigger: string,
 ): Promise<OnboardingReply | null> {
-  const next = missingFields(await findFoodProfile(database, user.id))[0];
+  const next = nextQuestions(await findFoodProfile(database, user.id));
   if (!next) return null;
-  const text = messagesFor(user.languageCode).onboarding.questions[next];
+  const text = questionsText(next, user.languageCode);
   await appendOnboardingHistory(database, user.id, [
     { role: "user", content: trigger },
     { role: "assistant", content: text },
@@ -34,9 +36,9 @@ export async function startOnboarding(
 export async function restartOnboarding(database: Database, user: User): Promise<OnboardingReply> {
   await resetFoodProfile(database, user.id);
   await clearOnboardingHistory(database, user.id);
-  const question = await startOnboarding(database, user, "/reset");
-  if (!question) throw new Error("A cleared Food Profile can't be complete");
-  return question;
+  const questions = await startOnboarding(database, user, "/reset");
+  if (!questions) throw new Error("A cleared Food Profile can't be complete");
+  return questions;
 }
 
 export async function answerDuringOnboarding(
@@ -46,23 +48,77 @@ export async function answerDuringOnboarding(
   text: string,
   onText?: OnText,
 ): Promise<OnboardingReply> {
-  let profile = await findFoodProfile(database, user.id);
-  const messages: AiMessage[] = [
-    ...(await loadOnboardingHistory(database, user.id)),
-    { role: "user", content: text },
-  ];
+  const turn = await runProfileTurn({
+    database,
+    ai,
+    user,
+    messages: [
+      ...(await loadOnboardingHistory(database, user.id)),
+      { role: "user", content: text },
+    ],
+    systemPrompt: (profile) => onboardingSystemPrompt(profile, user.languageCode),
+    onText,
+  });
 
-  let reply = "";
+  const next = nextQuestions(turn.profile);
+  if (!next) {
+    await clearOnboardingHistory(database, user.id);
+    return {
+      text: joinParagraphs([turn.text, foodProfileSummary(turn.profile, user.languageCode)]),
+    };
+  }
+  const reply = turn.text || questionsText(next, user.languageCode);
+  await appendOnboardingHistory(database, user.id, [
+    { role: "user", content: text },
+    { role: "assistant", content: reply },
+  ]);
+  return { text: reply };
+}
+
+export async function answerAfterOnboarding(
+  database: Database,
+  ai: AiProvider,
+  user: User,
+  text: string,
+  onText?: OnText,
+): Promise<OnboardingReply> {
+  const turn = await runProfileTurn({
+    database,
+    ai,
+    user,
+    messages: [{ role: "user", content: text }],
+    systemPrompt: (profile) => profileChatSystemPrompt(profile, user.languageCode),
+    onText,
+  });
+  return { text: turn.text || messagesFor(user.languageCode).onboarding.askForMenu };
+}
+
+type ProfileTurn = {
+  database: Database;
+  ai: AiProvider;
+  user: User;
+  messages: AiMessage[];
+  systemPrompt: (profile: FoodProfile) => string;
+  onText?: OnText;
+};
+
+async function runProfileTurn({
+  database,
+  ai,
+  user,
+  messages,
+  systemPrompt,
+  onText,
+}: ProfileTurn): Promise<{ profile: FoodProfile; text: string }> {
+  let profile = await findFoodProfile(database, user.id);
+  const paragraphs: string[] = [];
+
   for (let call = 0; call < MAX_AI_CALLS_PER_TURN; call++) {
     const response = await ai.respond(
-      {
-        system: onboardingSystemPrompt(profile, user.languageCode),
-        messages,
-        tools: [SAVE_PROFILE_TOOL],
-      },
-      onText,
+      { system: systemPrompt(profile), messages, tools: [SAVE_PROFILE_TOOL] },
+      (textSoFar) => onText?.(joinParagraphs([...paragraphs, textSoFar])),
     );
-    reply = response.text;
+    if (response.text) paragraphs.push(response.text);
     if (response.toolCalls.length === 0) break;
 
     messages.push({
@@ -93,19 +149,11 @@ export async function answerDuringOnboarding(
     }
     messages.push({ role: "user", content: results });
   }
+  return { profile, text: joinParagraphs(paragraphs) };
+}
 
-  const next = missingFields(profile)[0];
-  const fallbacks = messagesFor(user.languageCode).onboarding;
-  if (!next) {
-    await clearOnboardingHistory(database, user.id);
-    return { text: reply || fallbacks.done };
-  }
-  const question = reply || fallbacks.questions[next];
-  await appendOnboardingHistory(database, user.id, [
-    { role: "user", content: text },
-    { role: "assistant", content: question },
-  ]);
-  return { text: question };
+function joinParagraphs(paragraphs: string[]): string {
+  return paragraphs.filter(Boolean).join(PARAGRAPH_BREAK);
 }
 
 function progressNote(profile: FoodProfile): string {
