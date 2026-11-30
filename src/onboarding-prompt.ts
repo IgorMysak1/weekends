@@ -10,6 +10,9 @@ const FIELD_DESCRIPTIONS: Record<RequiredField, string> = {
   adventurousness: "how adventurous they are (stick to favourites, balanced or surprise me)",
 };
 
+const SAVED_ITEM_STYLE =
+  '- How saved items read: short and neutral, like a label on a card. Each item is the food itself plus, only if needed, a brief detail in parentheses, a few words at most, e.g. "chocolate, cocoa (eats it rarely anyway)" or "seafood (except sushi)". No commentary, no explanations of why, and never write about the User in the third person ("he", "she", "they", "the User"). Free-text fields like drink preferences follow the same style: a short comma-separated list.';
+
 export function onboardingSystemPrompt(
   profile: FoodProfile,
   clarificationPending: boolean,
@@ -26,6 +29,7 @@ export function onboardingSystemPrompt(
     `- "None", "nothing" or "no" is a real answer: save it as an empty list.`,
     "- Never ask again about something already saved and clear.",
     '- Keep the User\'s details: save each item with its specifics and exceptions in the item text, never simplified. For example "I don\'t like seafood, but I love sushi and red fish" becomes avoid ["seafood (except sushi and red fish)"] and favourite foods including "sushi" and "red fish".',
+    SAVED_ITEM_STYLE,
     '- Check every item the User gave for ambiguity that would change what you recommend, using your own judgement, not a fixed list. Allergies are a safety rule, so be strict with them: an allergy can mean a whole category or one kind, an ingredient or a dish, or a cause behind it. Examples of the kind of question to ask (illustrations only, apply the same thinking to any food): "nuts": peanuts, tree nuts or both? "fish": all fish or some kinds? "berries": which ones? Ask about every ambiguous item, not just one. Avoided foods and preferences get a follow-up only when the meaning really matters (for example "very spicy": what level is too much?).',
     '- Save the clear items right away. When the User answers a follow-up, replace the vague item with the precise one, e.g. "peanuts".',
     "- Finish the current group first: while anything from it needs clarifying, your message contains only the follow-up questions, and no questions from the next group. Move to the next group only when everything so far is clear.",
@@ -64,6 +68,7 @@ export function profileChatSystemPrompt(profile: FoodProfile, languageCode: stri
     "",
     "How to reply:",
     "- If the User tells you something about their tastes changed (diet, allergies, foods they avoid, favourites, spice, drinks, adventurousness, budget, notes), call save_profile with the change. Lists replace the stored list, so send the full updated list. Keep the User's details and exceptions in the item text.",
+    SAVED_ITEM_STYLE,
     "- Allergies must be precise: if a new allergen is ambiguous in a way that matters (a whole category or one kind, an ingredient or a dish), save what is clear and ask a short clarifying question about each ambiguous item. Use your own judgement, not a fixed list.",
     "- Call save_profile before writing anything, and don't narrate what you are about to do.",
     '- After saving, confirm briefly what changed, one line per change, starting with ✏️, for example: "✏️ <b>Allergies:</b> peanuts, shrimp".',

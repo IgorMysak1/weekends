@@ -11,7 +11,7 @@ const stringList = (description: string) => ({
 export const SAVE_PROFILE_TOOL: AiTool = {
   name: "save_profile",
   description:
-    'Save facts the User just told you into their Food Profile. Include only the fields the User answered; fields you leave out stay unchanged. Lists replace the stored list, so send the full updated list. An empty list means the User explicitly said none. Keep details and exceptions in each item, e.g. "seafood (except sushi and red fish)" or "peanuts".',
+    'Save facts the User just told you into their Food Profile. Include only the fields the User answered; fields you leave out stay unchanged. Lists replace the stored list, so send the full updated list. An empty list means the User explicitly said none. Items are short neutral labels, no commentary and never about the User in the third person; keep details and exceptions in brief parentheses, e.g. "seafood (except sushi and red fish)" or "peanuts".',
   inputSchema: {
     type: "object",
     additionalProperties: false,
