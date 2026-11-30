@@ -11,7 +11,7 @@ const stringList = (description: string) => ({
 export const SAVE_PROFILE_TOOL: AiTool = {
   name: "save_profile",
   description:
-    "Save facts the User just told you into their Food Profile. Include only the fields the User answered; fields you leave out stay unchanged. Lists replace the stored list, so send the full updated list. An empty list means the User explicitly said none.",
+    'Save facts the User just told you into their Food Profile. Include only the fields the User answered; fields you leave out stay unchanged. Lists replace the stored list, so send the full updated list. An empty list means the User explicitly said none. Keep details and exceptions in each item, e.g. "seafood (except sushi and red fish)" or "bell pepper".',
   inputSchema: {
     type: "object",
     additionalProperties: false,
@@ -21,9 +21,11 @@ export const SAVE_PROFILE_TOOL: AiTool = {
         type: "string",
         description: "What the diet is, when diet is other (for example: no red meat).",
       },
-      allergies: stringList("Foods the User is allergic to. Empty list: no allergies."),
+      allergies: stringList(
+        'Foods the User is allergic to, as precisely as they said (e.g. "peanuts", "bell pepper"). Empty list: no allergies.',
+      ),
       avoid: stringList(
-        "Foods the User avoids (intolerances, religion, dislikes). Empty list: avoids nothing.",
+        'Foods the User avoids (intolerances, religion, dislikes), with any exceptions, e.g. "seafood (except sushi and red fish)". Empty list: avoids nothing.',
       ),
       favoriteFoods: stringList("Favourite dishes, foods and cuisines."),
       spiceLevel: { type: "string", enum: SPICE_LEVELS },

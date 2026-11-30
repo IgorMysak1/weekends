@@ -106,7 +106,7 @@ describe("Onboarding", () => {
       bot.calls
         .filter((call) => call.method === "sendMessageDraft")
         .map((call) => call.payload.text),
-    ).toEqual(["💭 Thinking…", "Noted.", "Noted.\n\nAny ", "Noted.\n\nAny allergies?"]);
+    ).toEqual(["💭 Thinking", "Noted.", "Noted.\n\nAny ", "Noted.\n\nAny allergies?"]);
   });
 
   it("finishes with a summary of everything saved, so the User can review it", async () => {
@@ -195,7 +195,7 @@ describe("Onboarding", () => {
     await bot.sendUpdate(textUpdate("Hi!", englishAnn));
 
     expect(bot.calls.map((call) => [call.method, call.payload.text])).toEqual([
-      ["sendMessageDraft", "💭 Thinking…"],
+      ["sendMessageDraft", "💭 Thinking"],
       ["sendMessage", "What's your diet?"],
     ]);
   });
@@ -206,7 +206,7 @@ describe("Onboarding", () => {
     await bot.sendUpdate(textUpdate("Hi!", englishAnn));
 
     expect(bot.calls.map((call) => [call.method, call.payload.text])).toEqual([
-      ["sendMessageDraft", "💭 Thinking…"],
+      ["sendMessageDraft", "💭 Thinking"],
       ["sendMessageDraft", "What"],
       ["sendMessageDraft", "What do you "],
       ["sendMessageDraft", "What do you eat?"],

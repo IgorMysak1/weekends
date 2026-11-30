@@ -61,7 +61,7 @@ const english: Translation = {
   unsupportedMessageHint:
     "🤔 Sorry, I can't read that. Send me a text message, or a menu as a link, photos or a PDF.",
   somethingWentWrong: "😕 Sorry, something went wrong on my side. Please try again.",
-  thinking: "💭 Thinking…",
+  thinking: "💭 Thinking",
   onboarding: {
     groupHeadings: {
       restrictions: "🥗 <b>Let's start with what you eat</b>",
@@ -134,7 +134,7 @@ const ukrainian: Translation = {
   unsupportedMessageHint:
     "🤔 Вибач, я не можу це прочитати. Надішли мені текстове повідомлення або меню: посилання, фото чи PDF.",
   somethingWentWrong: "😕 Вибач, у мене щось пішло не так. Спробуй ще раз.",
-  thinking: "💭 Думаю…",
+  thinking: "💭 Думаю",
   onboarding: {
     groupHeadings: {
       restrictions: "🥗 <b>Почнімо з того, що ти їси</b>",
