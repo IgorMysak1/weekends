@@ -391,7 +391,10 @@ describe("After Onboarding", () => {
 
     expect((await annsFoodProfile()).diet).toBe("vegetarian");
     expect(ai.requests[0]?.system).toContain("Onboarding is done");
-    expect(ai.requests[0]?.tools.map((tool) => tool.name)).toEqual(["save_profile"]);
+    expect(ai.requests[0]?.tools.map((tool) => tool.name)).toEqual([
+      "save_profile",
+      "menu_received",
+    ]);
     expect(sentTexts(bot)).toEqual(["✏️ Updated: <b>diet</b> → vegetarian"]);
   });
 

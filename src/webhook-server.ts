@@ -7,7 +7,7 @@ export function createWebhookServer<CustomContext extends Context>(
   bot: Bot<CustomContext>,
   secretToken: string,
 ): Server {
-  const handleUpdate = webhookCallback(bot, "http", { secretToken });
+  const handleUpdate = webhookCallback(bot, "http", { secretToken, onTimeout: "return" });
   return createServer((request, response) => {
     if (request.method === "POST" && request.url === WEBHOOK_PATH) {
       return void handleUpdate(request, response);

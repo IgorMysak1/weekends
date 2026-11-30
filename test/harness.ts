@@ -1,5 +1,6 @@
 import type { BotFullInfo, Update, User as TelegramUser } from "grammy/types";
 import type { AiProvider } from "../src/ai-provider.js";
+import { createAlbumCollector } from "../src/album-collector.js";
 import { createBot } from "../src/bot.js";
 import { testDatabase } from "./database.js";
 import { scriptedAi } from "./fake-ai.js";
@@ -15,12 +16,15 @@ const botInfo = {
 
 export function createTestBot({ ai = scriptedAi() }: { ai?: AiProvider } = {}) {
   const calls: ApiCall[] = [];
+  const albums = createAlbumCollector(ALBUM_WAIT_MILLISECONDS);
   const bot = createBot({
     token: "test-token",
     database: testDatabase(),
     botInfo,
     ai,
     draftUpdateIntervalMilliseconds: 0,
+    albums,
+    downloadFile: async (fileId) => Buffer.from(`file:${fileId}`),
   });
 
   bot.api.config.use(async (_previous, method, payload) => {
@@ -38,6 +42,7 @@ export function createTestBot({ ai = scriptedAi() }: { ai?: AiProvider } = {}) {
   let nextUpdateId = 1;
   return {
     calls,
+    settle: () => albums.idle(),
     sendUpdate: (update: Omit<Update, "update_id">) =>
       bot.handleUpdate({ update_id: nextUpdateId++, ...update }),
   };
@@ -64,6 +69,8 @@ function fakeResult(method: string, payload: unknown): unknown {
   }
   return true;
 }
+
+const ALBUM_WAIT_MILLISECONDS = 30;
 
 let nextMessageId = 1;
 type Sender = Omit<TelegramUser, "is_bot">;
@@ -101,11 +108,35 @@ function messageWithoutText(from: Sender) {
   return message;
 }
 
-export function photoUpdate(from: Sender = ann) {
+export function photoUpdate(
+  from: Sender = ann,
+  {
+    fileId = "photo-file",
+    mediaGroupId,
+    caption,
+  }: { fileId?: string; mediaGroupId?: string; caption?: string } = {},
+) {
   return {
     message: {
       ...messageWithoutText(from),
-      photo: [{ file_id: "photo-file", file_unique_id: "photo-unique", width: 800, height: 600 }],
+      photo: [
+        { file_id: `${fileId}-small`, file_unique_id: `${fileId}-small`, width: 90, height: 60 },
+        { file_id: fileId, file_unique_id: fileId, width: 1280, height: 960 },
+      ],
+      ...(mediaGroupId ? { media_group_id: mediaGroupId } : {}),
+      ...(caption ? { caption } : {}),
+    },
+  };
+}
+
+export function documentUpdate(
+  from: Sender = ann,
+  { fileId = "document-file", mimeType = "application/pdf" } = {},
+) {
+  return {
+    message: {
+      ...messageWithoutText(from),
+      document: { file_id: fileId, file_unique_id: fileId, mime_type: mimeType },
     },
   };
 }

@@ -10,6 +10,7 @@ import {
   updateFoodProfile,
 } from "./food-profile-store.js";
 import { foodProfileSummary, questionsText } from "./food-profile-text.js";
+import { MENU_RECEIVED_TOOL, parseMenuUrl } from "./menu-received-tool.js";
 import { messagesFor } from "./messages.js";
 import {
   appendOnboardingHistory,
@@ -22,7 +23,7 @@ import { parseSaveProfileInput, SAVE_PROFILE_TOOL } from "./save-profile-tool.js
 const MAX_AI_CALLS_PER_TURN = 4;
 const PARAGRAPH_BREAK = "\n\n";
 
-export type OnboardingReply = { text: string };
+export type OnboardingReply = { text: string; menuUrl?: string };
 
 export async function startOnboarding(
   database: Database,
@@ -68,6 +69,7 @@ export async function answerDuringOnboarding(
       onboardingSystemPrompt(profile, clarificationPending, user.languageCode),
     onText,
   });
+  if (turn.menuUrl) return { text: turn.text, menuUrl: turn.menuUrl };
 
   const next = nextQuestions(turn.profile);
   const waitingForFollowUp = turn.clarificationPending && Boolean(turn.text);
@@ -104,6 +106,7 @@ export async function answerAfterOnboarding(
     systemPrompt: (profile) => profileChatSystemPrompt(profile, user.languageCode),
     onText,
   });
+  if (turn.menuUrl) return { text: turn.text, menuUrl: turn.menuUrl };
   return { text: turn.text || messagesFor(user.languageCode).onboarding.askForMenu };
 }
 
@@ -117,7 +120,12 @@ type ProfileTurn = {
   onText?: OnText;
 };
 
-type TurnResult = { profile: FoodProfile; clarificationPending: boolean; text: string };
+type TurnResult = {
+  profile: FoodProfile;
+  clarificationPending: boolean;
+  text: string;
+  menuUrl?: string;
+};
 
 async function runProfileTurn({
   database,
@@ -131,10 +139,15 @@ async function runProfileTurn({
   let profile = await findFoodProfile(database, user.id);
   let clarificationPending = pendingAtStart;
   const paragraphs: string[] = [];
+  let menuUrl: string | undefined;
 
   for (let call = 0; call < MAX_AI_CALLS_PER_TURN; call++) {
     const response = await ai.respond(
-      { system: systemPrompt(profile, clarificationPending), messages, tools: [SAVE_PROFILE_TOOL] },
+      {
+        system: systemPrompt(profile, clarificationPending),
+        messages,
+        tools: [SAVE_PROFILE_TOOL, MENU_RECEIVED_TOOL],
+      },
       (textSoFar) => onText?.(joinParagraphs([...paragraphs, withoutLeakedToolCalls(textSoFar)])),
     );
     const visibleText = withoutLeakedToolCalls(response.text).trim();
@@ -150,6 +163,16 @@ async function runProfileTurn({
     });
     const results: AiContent[] = [];
     for (const toolCall of response.toolCalls) {
+      if (toolCall.name === MENU_RECEIVED_TOOL.name) {
+        menuUrl ??= parseMenuUrl(toolCall.input);
+        results.push({
+          type: "tool_result",
+          toolCallId: toolCall.id,
+          content: menuUrl ? "The app will answer the menu." : "That is not a valid link.",
+          isError: !menuUrl,
+        });
+        continue;
+      }
       if (toolCall.name !== SAVE_PROFILE_TOOL.name) {
         results.push({
           type: "tool_result",
@@ -169,8 +192,9 @@ async function runProfileTurn({
       });
     }
     messages.push({ role: "user", content: results });
+    if (menuUrl) break;
   }
-  return { profile, clarificationPending, text: joinParagraphs(paragraphs) };
+  return { profile, clarificationPending, text: joinParagraphs(paragraphs), menuUrl };
 }
 
 function withoutLeakedToolCalls(text: string): string {

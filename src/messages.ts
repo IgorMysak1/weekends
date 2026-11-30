@@ -31,6 +31,12 @@ type Translation = {
     summaryFooter: string;
     askForMenu: string;
   };
+  menu: {
+    savedForLater: string;
+    unreadableLink: string;
+    unreadableFile: string;
+    confirmWithStaff: string;
+  };
   foodProfile: {
     heading: string;
     footer: string;
@@ -63,10 +69,10 @@ const english: Translation = {
     [
       `👋 <b>Hi, ${escapeHtml(firstName)}!</b> I help you decide what to order.`,
       "First, a few quick questions about your tastes, in 3 short steps.",
-      "Then, at a restaurant, send me the menu 📸 (a link, photos, pasted text or a PDF) and I'll tell you what to order.",
+      "Then, at a restaurant, send me the menu 📸 (a link or photos) and I'll tell you what to order.",
     ].join("\n\n"),
   unsupportedMessageHint:
-    "🤔 Sorry, I can't read that. Send me a text message, or a menu as a link, photos or a PDF.",
+    "🤔 Sorry, I can't read that. Send me a text message, or a menu as a link or photos.",
   somethingWentWrong: "😕 Sorry, something went wrong on my side. Please try again.",
   thinking: "💭 Thinking",
   reset: {
@@ -100,8 +106,17 @@ const english: Translation = {
     summaryHeading: "✅ <b>Your Food Profile is ready!</b>",
     summaryFooter:
       "Anything to fix? Just write it, e.g. <i>\"I'm not allergic to nuts anymore\"</i>.\nIf everything's right, send me a restaurant menu 📸",
-    askForMenu:
-      "📸 Send me a restaurant menu (a link, photos, pasted text or a PDF) and I'll tell you what to order.",
+    askForMenu: "📸 Send me a restaurant menu (a link or photos) and I'll tell you what to order.",
+  },
+  menu: {
+    savedForLater:
+      "📌 Got your menu! I'll tell you what to order as soon as we finish your Food Profile.",
+    unreadableLink:
+      "😕 I couldn't open that link. Please send me a photo or a screenshot of the menu 📸",
+    unreadableFile:
+      "😕 I couldn't read that menu. Please send a clearer photo, or a link to the menu 📸",
+    confirmWithStaff:
+      "<i>⚠️ You have allergies: please confirm the ingredients with the staff before you order.</i>",
   },
   foodProfile: {
     heading: "👤 <b>Your Food Profile</b>",
@@ -143,10 +158,10 @@ const ukrainian: Translation = {
     [
       `👋 <b>Привіт, ${escapeHtml(firstName)}!</b> Я допомагаю вирішити, що замовити.`,
       "Спершу кілька коротких запитань про твої смаки, у 3 кроки.",
-      "Потім у ресторані надішли мені меню 📸 (посилання, фото, текст або PDF), і я підкажу, що замовити.",
+      "Потім у ресторані надішли мені меню 📸 (посилання або фото), і я підкажу, що замовити.",
     ].join("\n\n"),
   unsupportedMessageHint:
-    "🤔 Вибач, я не можу це прочитати. Надішли мені текстове повідомлення або меню: посилання, фото чи PDF.",
+    "🤔 Вибач, я не можу це прочитати. Надішли мені текстове повідомлення або меню: посилання чи фото.",
   somethingWentWrong: "😕 Вибач, у мене щось пішло не так. Спробуй ще раз.",
   thinking: "💭 Думаю",
   reset: {
@@ -180,8 +195,17 @@ const ukrainian: Translation = {
     summaryHeading: "✅ <b>Твій харчовий профіль готовий!</b>",
     summaryFooter:
       "Щось виправити? Просто напиши, наприклад: <i>«У мене більше немає алергії на горіхи»</i>.\nЯкщо все правильно, надішли мені меню ресторану 📸",
-    askForMenu:
-      "📸 Надішли мені меню ресторану (посилання, фото, текст або PDF), і я підкажу, що замовити.",
+    askForMenu: "📸 Надішли мені меню ресторану (посилання або фото), і я підкажу, що замовити.",
+  },
+  menu: {
+    savedForLater:
+      "📌 Меню отримав! Підкажу, що замовити, щойно ми заповнимо твій харчовий профіль.",
+    unreadableLink:
+      "😕 Я не зміг відкрити це посилання. Надішли, будь ласка, фото або скриншот меню 📸",
+    unreadableFile:
+      "😕 Я не зміг прочитати це меню. Надішли, будь ласка, чіткіше фото або посилання на меню 📸",
+    confirmWithStaff:
+      "<i>⚠️ У тебе є алергії: перед замовленням уточни склад страв в офіціанта.</i>",
   },
   foodProfile: {
     heading: "👤 <b>Твій харчовий профіль</b>",

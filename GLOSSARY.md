@@ -31,7 +31,7 @@ _Avoid_: Registration, signup, survey
 ### Menus
 
 **Menu**:
-What a restaurant offers, as sent by the **User**: a link, photos, pasted text or a PDF.
+What a restaurant offers, as sent by the **User**: a link or photos.
 _Avoid_: Card, list
 
 **Menu Session**:

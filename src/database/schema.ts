@@ -8,6 +8,7 @@ import {
   serial,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { ADVENTUROUSNESS_LEVELS, DIETS, type Drinks, SPICE_LEVELS } from "../food-profile.js";
 
@@ -57,3 +58,31 @@ export const onboardingMessages = pgTable("onboarding_messages", {
   content: text("content").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const MENU_SOURCES = ["url", "photos"] as const;
+export const MENU_SESSION_STATUSES = ["active", "closed"] as const;
+
+export const menuSourceEnum = pgEnum("menu_source", MENU_SOURCES);
+export const menuSessionStatusEnum = pgEnum("menu_session_status", MENU_SESSION_STATUSES);
+
+export const menuSessions = pgTable(
+  "menu_sessions",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    source: menuSourceEnum("source").notNull(),
+    url: text("url"),
+    fileIds: text("file_ids").array().notNull().default([]),
+    note: text("note"),
+    mediaGroupId: text("media_group_id"),
+    pending: boolean("pending").notNull().default(false),
+    status: menuSessionStatusEnum("status").notNull().default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("menu_sessions_album").on(table.userId, table.mediaGroupId)],
+);
+
+export type MenuSession = typeof menuSessions.$inferSelect;

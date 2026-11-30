@@ -1,4 +1,5 @@
 import { type FoodProfile, nextQuestions, type RequiredField } from "./food-profile.js";
+import { MENU_RECEIVED_RULE } from "./menu-received-tool.js";
 
 const FIELD_DESCRIPTIONS: Record<RequiredField, string> = {
   diet: "diet (omnivore, vegetarian, vegan, pescatarian or other)",
@@ -38,6 +39,7 @@ export function onboardingSystemPrompt(
     "- For diet, spice tolerance and adventurousness, list the choices in your question so the User can just pick one. If the answer clearly matches a choice, save it; if not, ask a short follow-up.",
     "- Don't ask about budget. If the User mentions a budget or other notes on their own, save them.",
     "- Your message: one short line acknowledging what you saved, a blank line, then the questions (follow-ups or the next group) as a numbered list when there are several.",
+    MENU_RECEIVED_RULE,
     ...sharedRules(languageCode),
     "",
     "Current Food Profile (null = not answered yet, [] = the User said none):",
@@ -72,7 +74,8 @@ export function profileChatSystemPrompt(profile: FoodProfile, languageCode: stri
     "- Allergies must be precise: if a new allergen is ambiguous in a way that matters (a whole category or one kind, an ingredient or a dish), save what is clear and ask a short clarifying question about each ambiguous item. Use your own judgement, not a fixed list.",
     "- Call save_profile before writing anything, and don't narrate what you are about to do.",
     '- After saving, confirm briefly what changed, one line per change, starting with ✏️, for example: "✏️ <b>Allergies:</b> peanuts, shrimp".',
-    "- Otherwise answer in one or two short sentences and invite them to send a restaurant menu (a link, photos, pasted text or a PDF).",
+    MENU_RECEIVED_RULE,
+    "- Otherwise answer in one or two short sentences and invite them to send a restaurant menu (a link or photos).",
     ...sharedRules(languageCode),
     "",
     "Current Food Profile ([] = the User said none):",
@@ -80,7 +83,7 @@ export function profileChatSystemPrompt(profile: FoodProfile, languageCode: stri
   ].join("\n");
 }
 
-function sharedRules(languageCode: string | null): string[] {
+export function sharedRules(languageCode: string | null): string[] {
   const language = languageName(languageCode);
   return [
     "- Formatting: Telegram HTML only, using <b>bold</b> for key words and <i>italic</i> for examples. No Markdown, no other tags. Escape &, < and > in plain text as &amp;, &lt; and &gt;.",

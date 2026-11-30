@@ -1,4 +1,6 @@
 import type { AiProvider, AiRequest, AiResponse, AiToolCall } from "../src/ai-provider.js";
+import { MENU_RECEIVED_TOOL } from "../src/menu-received-tool.js";
+import { MENU_UNREADABLE_TOOL } from "../src/recommendation-prompt.js";
 
 export type ScriptedAi = AiProvider & { requests: AiRequest[] };
 
@@ -38,4 +40,22 @@ export function says(text: string): AiResponse {
 
 export function streams(...chunks: string[]): ScriptedResponse {
   return { text: chunks.join(""), toolCalls: [], chunks };
+}
+
+export function menuLink(url: string): AiResponse {
+  const call: AiToolCall = {
+    id: `call-${nextToolCallId++}`,
+    name: MENU_RECEIVED_TOOL.name,
+    input: { url },
+  };
+  return { text: "", toolCalls: [call] };
+}
+
+export function menuUnreadable(): AiResponse {
+  const call: AiToolCall = {
+    id: `call-${nextToolCallId++}`,
+    name: MENU_UNREADABLE_TOOL.name,
+    input: { reason: "403 Forbidden" },
+  };
+  return { text: "", toolCalls: [call] };
 }
