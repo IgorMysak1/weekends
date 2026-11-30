@@ -1,5 +1,6 @@
 import {
   bigint,
+  boolean,
   integer,
   jsonb,
   pgEnum,
@@ -42,6 +43,7 @@ export const foodProfiles = pgTable("food_profiles", {
   adventurousness: adventurousnessEnum("adventurousness"),
   budget: text("budget"),
   notes: text("notes"),
+  clarificationPending: boolean("clarification_pending").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

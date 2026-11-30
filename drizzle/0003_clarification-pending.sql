@@ -1,0 +1,1 @@
+ALTER TABLE "food_profiles" ADD COLUMN "clarification_pending" boolean DEFAULT false NOT NULL;

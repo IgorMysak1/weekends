@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import type { Database } from "./database/client.js";
 import { foodProfiles } from "./database/schema.js";
-import { EMPTY_FOOD_PROFILE, type FoodProfile } from "./food-profile.js";
+import { EMPTY_FOOD_PROFILE, type FoodProfile, isComplete } from "./food-profile.js";
 
 export type FoodProfileChanges = Partial<FoodProfile>;
 
@@ -25,6 +25,33 @@ export async function updateFoodProfile(
     .returning();
   if (!row) throw new Error(`Could not save the Food Profile of User ${userId}`);
   return toFoodProfile(row);
+}
+
+export async function isClarificationPending(database: Database, userId: number): Promise<boolean> {
+  const [row] = await database
+    .select({ clarificationPending: foodProfiles.clarificationPending })
+    .from(foodProfiles)
+    .where(eq(foodProfiles.userId, userId));
+  return row?.clarificationPending ?? false;
+}
+
+export async function setClarificationPending(
+  database: Database,
+  userId: number,
+  clarificationPending: boolean,
+): Promise<void> {
+  await database
+    .insert(foodProfiles)
+    .values({ userId, clarificationPending })
+    .onConflictDoUpdate({
+      target: foodProfiles.userId,
+      set: { clarificationPending, updatedAt: sql`now()` },
+    });
+}
+
+export async function isOnboardingFinished(database: Database, userId: number): Promise<boolean> {
+  const profile = await findFoodProfile(database, userId);
+  return isComplete(profile) && !(await isClarificationPending(database, userId));
 }
 
 export async function resetFoodProfile(database: Database, userId: number): Promise<void> {

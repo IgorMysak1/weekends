@@ -3,8 +3,7 @@ import type { BotFullInfo } from "grammy/types";
 import type { AiProvider } from "./ai-provider.js";
 import type { Database } from "./database/client.js";
 import type { User } from "./database/schema.js";
-import { isComplete } from "./food-profile.js";
-import { findFoodProfile } from "./food-profile-store.js";
+import { findFoodProfile, isOnboardingFinished } from "./food-profile-store.js";
 import { foodProfileText } from "./food-profile-text.js";
 import { htmlToPlainText } from "./html.js";
 import { messagesFor } from "./messages.js";
@@ -65,7 +64,7 @@ export function createBot({
   });
   bot.on("message:text", async (context) => {
     const messages = messagesFor(context.user.languageCode);
-    const answer = isComplete(await findFoodProfile(database, context.user.id))
+    const answer = (await isOnboardingFinished(database, context.user.id))
       ? answerAfterOnboarding
       : answerDuringOnboarding;
     const draft = startReplyDraft(context.api, context.chat.id, context.message.message_id, {

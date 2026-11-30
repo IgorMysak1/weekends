@@ -2,7 +2,13 @@ import type { AiContent, AiMessage, AiProvider, OnText } from "./ai-provider.js"
 import type { Database } from "./database/client.js";
 import type { User } from "./database/schema.js";
 import { type FoodProfile, isComplete, missingFields, nextQuestions } from "./food-profile.js";
-import { findFoodProfile, resetFoodProfile, updateFoodProfile } from "./food-profile-store.js";
+import {
+  findFoodProfile,
+  isClarificationPending,
+  resetFoodProfile,
+  setClarificationPending,
+  updateFoodProfile,
+} from "./food-profile-store.js";
 import { foodProfileSummary, questionsText } from "./food-profile-text.js";
 import { messagesFor } from "./messages.js";
 import {
@@ -48,6 +54,7 @@ export async function answerDuringOnboarding(
   text: string,
   onText?: OnText,
 ): Promise<OnboardingReply> {
+  const wasPending = await isClarificationPending(database, user.id);
   const turn = await runProfileTurn({
     database,
     ai,
@@ -56,18 +63,24 @@ export async function answerDuringOnboarding(
       ...(await loadOnboardingHistory(database, user.id)),
       { role: "user", content: text },
     ],
-    systemPrompt: (profile) => onboardingSystemPrompt(profile, user.languageCode),
+    clarificationPending: wasPending,
+    systemPrompt: (profile, clarificationPending) =>
+      onboardingSystemPrompt(profile, clarificationPending, user.languageCode),
     onText,
   });
 
   const next = nextQuestions(turn.profile);
-  if (!next) {
+  const waitingForFollowUp = turn.clarificationPending && Boolean(turn.text);
+  if (waitingForFollowUp !== wasPending) {
+    await setClarificationPending(database, user.id, waitingForFollowUp);
+  }
+  if (!next && !waitingForFollowUp) {
     await clearOnboardingHistory(database, user.id);
     return {
       text: joinParagraphs([turn.text, foodProfileSummary(turn.profile, user.languageCode)]),
     };
   }
-  const reply = turn.text || questionsText(next, user.languageCode);
+  const reply = turn.text || (next ? questionsText(next, user.languageCode) : "");
   await appendOnboardingHistory(database, user.id, [
     { role: "user", content: text },
     { role: "assistant", content: reply },
@@ -87,6 +100,7 @@ export async function answerAfterOnboarding(
     ai,
     user,
     messages: [{ role: "user", content: text }],
+    clarificationPending: false,
     systemPrompt: (profile) => profileChatSystemPrompt(profile, user.languageCode),
     onText,
   });
@@ -98,24 +112,29 @@ type ProfileTurn = {
   ai: AiProvider;
   user: User;
   messages: AiMessage[];
-  systemPrompt: (profile: FoodProfile) => string;
+  clarificationPending: boolean;
+  systemPrompt: (profile: FoodProfile, clarificationPending: boolean) => string;
   onText?: OnText;
 };
+
+type TurnResult = { profile: FoodProfile; clarificationPending: boolean; text: string };
 
 async function runProfileTurn({
   database,
   ai,
   user,
   messages,
+  clarificationPending: pendingAtStart,
   systemPrompt,
   onText,
-}: ProfileTurn): Promise<{ profile: FoodProfile; text: string }> {
+}: ProfileTurn): Promise<TurnResult> {
   let profile = await findFoodProfile(database, user.id);
+  let clarificationPending = pendingAtStart;
   const paragraphs: string[] = [];
 
   for (let call = 0; call < MAX_AI_CALLS_PER_TURN; call++) {
     const response = await ai.respond(
-      { system: systemPrompt(profile), messages, tools: [SAVE_PROFILE_TOOL] },
+      { system: systemPrompt(profile, clarificationPending), messages, tools: [SAVE_PROFILE_TOOL] },
       (textSoFar) => onText?.(joinParagraphs([...paragraphs, textSoFar])),
     );
     if (response.text) paragraphs.push(response.text);
@@ -139,24 +158,28 @@ async function runProfileTurn({
         });
         continue;
       }
-      const { changes, problems } = parseSaveProfileInput(toolCall.input);
-      profile = await updateFoodProfile(database, user.id, changes);
+      const parsed = parseSaveProfileInput(toolCall.input);
+      profile = await updateFoodProfile(database, user.id, parsed.changes);
+      clarificationPending = parsed.needsClarification;
       results.push({
         type: "tool_result",
         toolCallId: toolCall.id,
-        content: [...problems, progressNote(profile)].join("\n"),
+        content: [...parsed.problems, progressNote(profile, clarificationPending)].join("\n"),
       });
     }
     messages.push({ role: "user", content: results });
   }
-  return { profile, text: joinParagraphs(paragraphs) };
+  return { profile, clarificationPending, text: joinParagraphs(paragraphs) };
 }
 
 function joinParagraphs(paragraphs: string[]): string {
   return paragraphs.filter(Boolean).join(PARAGRAPH_BREAK);
 }
 
-function progressNote(profile: FoodProfile): string {
+function progressNote(profile: FoodProfile, clarificationPending: boolean): string {
+  if (isComplete(profile) && clarificationPending) {
+    return "Saved. Every required fact is answered; ask your follow-up questions now.";
+  }
   if (isComplete(profile)) return "Saved. The Food Profile is now complete.";
   return `Saved. Still missing: ${missingFields(profile).join(", ")}.`;
 }

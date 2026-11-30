@@ -315,6 +315,69 @@ describe("Onboarding", () => {
   });
 });
 
+describe("Follow-up questions at the end of Onboarding", () => {
+  it("keeps Onboarding open while a follow-up is pending, even when every fact is answered", async () => {
+    await givenAnnsFoodProfile(almostCompleteProfile);
+    const ai = scriptedAi(
+      saveProfile({ drinks: { alcohol: true, preferences: "wine" }, needsClarification: true }),
+      says("Which wine: red, white or both?"),
+      saveProfile({ drinks: { alcohol: true, preferences: "dry white wine" } }),
+      says("Perfect, thanks!"),
+    );
+    const bot = createTestBot({ ai });
+
+    await bot.sendUpdate(textUpdate("Yes, wine", englishAnn));
+    await bot.sendUpdate(textUpdate("Dry white", englishAnn));
+
+    expect(sentTexts(bot)).toEqual([
+      "Which wine: red, white or both?",
+      expect.stringMatching(/^Perfect, thanks!\n\n✅ <b>Your Food Profile is ready!<\/b>/),
+    ]);
+    expect(ai.requests[2]?.system).toContain("onboarding the User");
+    expect(ai.requests[2]?.messages.slice(0, 3)).toEqual([
+      { role: "user", content: "Yes, wine" },
+      { role: "assistant", content: "Which wine: red, white or both?" },
+      { role: "user", content: "Dry white" },
+    ]);
+    expect((await annsFoodProfile()).drinks).toEqual({
+      alcohol: true,
+      preferences: "dry white wine",
+    });
+  });
+
+  it("tells the AI to finish its follow-ups instead of thanking the User", async () => {
+    await givenAnnsFoodProfile(almostCompleteProfile);
+    const ai = scriptedAi(
+      saveProfile({ drinks: { alcohol: true }, needsClarification: true }),
+      says("What do you like to drink?"),
+    );
+    const bot = createTestBot({ ai });
+
+    await bot.sendUpdate(textUpdate("Yes", englishAnn));
+
+    expect(ai.requests[1]?.system).toContain("Ask your follow-up questions now");
+    expect(ai.requests[1]?.system).not.toContain("Write one short, warm thank-you sentence");
+  });
+
+  it("starts the profile chat only once the follow-ups are answered", async () => {
+    await givenAnnsFoodProfile(almostCompleteProfile);
+    const ai = scriptedAi(
+      saveProfile({ drinks: { alcohol: true }, needsClarification: true }),
+      says("What do you like to drink?"),
+      saveProfile({ drinks: { alcohol: true, preferences: "beer" } }),
+      says("Cheers!"),
+      says("Send me a menu!"),
+    );
+    const bot = createTestBot({ ai });
+
+    await bot.sendUpdate(textUpdate("Yes", englishAnn));
+    await bot.sendUpdate(textUpdate("Beer", englishAnn));
+    await bot.sendUpdate(textUpdate("hello", englishAnn));
+
+    expect(ai.requests[4]?.system).toContain("Onboarding is done");
+  });
+});
+
 describe("After Onboarding", () => {
   it("lets the User change the Food Profile by just saying so", async () => {
     await givenAnnsFoodProfile(completeProfile);

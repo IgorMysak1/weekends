@@ -10,8 +10,11 @@ const FIELD_DESCRIPTIONS: Record<RequiredField, string> = {
   adventurousness: "how adventurous they are (stick to favourites, balanced or surprise me)",
 };
 
-export function onboardingSystemPrompt(profile: FoodProfile, languageCode: string | null): string {
-  const next = nextQuestions(profile);
+export function onboardingSystemPrompt(
+  profile: FoodProfile,
+  clarificationPending: boolean,
+  languageCode: string | null,
+): string {
   return [
     "You are Weekends, a friendly Telegram bot that helps people decide what to order in restaurants.",
     "Right now you are onboarding the User: a short, natural chat that fills in their Food Profile.",
@@ -26,6 +29,7 @@ export function onboardingSystemPrompt(profile: FoodProfile, languageCode: strin
     '- Check every item the User gave for ambiguity that would change what you recommend, using your own judgement, not a fixed list. Allergies are a safety rule, so be strict with them: an allergy can mean a whole category or one kind, an ingredient or a dish, or a cause behind it. Examples of the kind of question to ask (illustrations only, apply the same thinking to any food): "nuts": peanuts, tree nuts or both? "fish": all fish or some kinds? "berries": which ones? Ask about every ambiguous item, not just one. Avoided foods and preferences get a follow-up only when the meaning really matters (for example "very spicy": what level is too much?).',
     '- Save the clear items right away. When the User answers a follow-up, replace the vague item with the precise one, e.g. "peanuts".',
     "- Finish the current group first: while anything from it needs clarifying, your message contains only the follow-up questions, and no questions from the next group. Move to the next group only when everything so far is clear.",
+    "- Whenever your message asks a follow-up about something unclear, call save_profile with needsClarification: true (together with whatever is clear). When the follow-ups are answered, save with needsClarification left out. Onboarding can't finish while a follow-up is pending.",
     "- If an answer already tells you about a later question (for example \"I don't eat very spicy food\" says something about spice tolerance), use it: save it if it's clear, or confirm it briefly when that group comes.",
     "- For diet, spice tolerance and adventurousness, list the choices in your question so the User can just pick one. If the answer clearly matches a choice, save it; if not, ask a short follow-up.",
     "- Budget and notes are optional: save them if the User mentions them.",
@@ -35,13 +39,22 @@ export function onboardingSystemPrompt(profile: FoodProfile, languageCode: strin
     "Current Food Profile (null = not answered yet, [] = the User said none):",
     JSON.stringify(profile, null, 2),
     "",
-    next
-      ? [
-          "If anything the User said needs clarifying, ask only those follow-ups now.",
-          `Otherwise, ask next, all in one message: ${next.fields.map((field) => FIELD_DESCRIPTIONS[field]).join("; ")}.`,
-        ].join("\n")
-      : "The Food Profile is complete. Write one short, warm thank-you sentence and nothing else: no questions and no list of the profile. The app shows the full profile summary and asks for a menu right after your message.",
+    finalInstruction(profile, clarificationPending),
   ].join("\n");
+}
+
+function finalInstruction(profile: FoodProfile, clarificationPending: boolean): string {
+  const next = nextQuestions(profile);
+  if (next) {
+    return [
+      "If anything the User said needs clarifying, ask only those follow-ups now.",
+      `Otherwise, ask next, all in one message: ${next.fields.map((field) => FIELD_DESCRIPTIONS[field]).join("; ")}.`,
+    ].join("\n");
+  }
+  if (clarificationPending) {
+    return "Every required fact is answered, but a follow-up is pending. Ask your follow-up questions now, or if the User just answered them, save the precise answer without needsClarification and then write one short, warm thank-you sentence.";
+  }
+  return "The Food Profile is complete. Write one short, warm thank-you sentence and nothing else: no questions and no list of the profile. The app shows the full profile summary and asks for a menu right after your message.";
 }
 
 export function profileChatSystemPrompt(profile: FoodProfile, languageCode: string | null): string {

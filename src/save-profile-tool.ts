@@ -49,25 +49,35 @@ export const SAVE_PROFILE_TOOL: AiTool = {
       },
       budget: { type: "string", description: "Optional budget, in the User's words." },
       notes: { type: "string", description: "Optional other notes about the User's tastes." },
+      needsClarification: {
+        type: "boolean",
+        description:
+          "true when something the User said is still unclear and your message asks a follow-up about it. Onboarding can't finish while this is true. Leave it out (or false) once everything is clear.",
+      },
     },
   },
 };
 
-export type ParsedChanges = { changes: FoodProfileChanges; problems: string[] };
+export type ParsedChanges = {
+  changes: FoodProfileChanges;
+  needsClarification: boolean;
+  problems: string[];
+};
 
 export function parseSaveProfileInput(input: unknown): ParsedChanges {
   const changes: FoodProfileChanges = {};
   const problems: string[] = [];
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
-    return { changes, problems: ["The input must be an object."] };
+    return { changes, needsClarification: false, problems: ["The input must be an object."] };
   }
 
-  for (const [field, value] of Object.entries(input)) {
+  const { needsClarification, ...fields } = input as Record<string, unknown>;
+  for (const [field, value] of Object.entries(fields)) {
     const parsed = parseField(field, value);
     if (parsed === undefined) problems.push(`Ignored an invalid value for ${field}.`);
     else Object.assign(changes, { [field]: parsed });
   }
-  return { changes, problems };
+  return { changes, needsClarification: needsClarification === true, problems };
 }
 
 function parseField(field: string, value: unknown): FoodProfile[keyof FoodProfile] | undefined {
