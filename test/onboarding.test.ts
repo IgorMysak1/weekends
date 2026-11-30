@@ -166,7 +166,7 @@ describe("Onboarding", () => {
       }),
     ]);
     expect(followUp?.system).toContain(
-      "Ask next, all in one message: foods they avoid for any reason: intolerance, religion or dislike (or none).",
+      "Otherwise, ask next, all in one message: foods they avoid for any reason: intolerance, religion or dislike (or none).",
     );
   });
 
