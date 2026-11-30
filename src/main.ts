@@ -3,6 +3,7 @@ import { createClaudeProvider } from "./claude-provider.js";
 import { loadConfig } from "./config.js";
 import { closeDatabase, connectDatabase } from "./database/client.js";
 import { runMigrations } from "./database/migrate.js";
+import { createOpenAiTranscriber } from "./openai-transcriber.js";
 import { createWebhookServer, WEBHOOK_PATH } from "./webhook-server.js";
 
 const config = loadConfig();
@@ -14,6 +15,7 @@ const bot = createBot({
   token: config.botToken,
   database,
   ai: createClaudeProvider(config.anthropicApiKey),
+  transcriber: config.openaiApiKey ? createOpenAiTranscriber(config.openaiApiKey) : undefined,
 });
 bot.catch((error) =>
   console.error("Error while handling update", error.ctx.update.update_id, error.error),

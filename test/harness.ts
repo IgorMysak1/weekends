@@ -4,6 +4,7 @@ import { createAlbumCollector } from "../src/album-collector.js";
 import { createBackgroundTasks } from "../src/background-tasks.js";
 import { createBot } from "../src/bot.js";
 import type { Menu } from "../src/menu.js";
+import type { Transcriber } from "../src/transcriber.js";
 import { testDatabase } from "./database.js";
 import { scriptedAi } from "./fake-ai.js";
 
@@ -19,7 +20,8 @@ const botInfo = {
 export function createTestBot({
   ai = scriptedAi(),
   pages = {},
-}: { ai?: AiProvider; pages?: Record<string, string> } = {}) {
+  transcriber,
+}: { ai?: AiProvider; pages?: Record<string, string>; transcriber?: Transcriber } = {}) {
   const calls: ApiCall[] = [];
   const fetchedPages: string[] = [];
   const albums = createAlbumCollector(ALBUM_WAIT_MILLISECONDS);
@@ -32,6 +34,7 @@ export function createTestBot({
     draftUpdateIntervalMilliseconds: 0,
     albums,
     menuPreparations,
+    transcriber,
     downloadFile: async (fileId) => Buffer.from(`file:${fileId}`),
     fetchPage: async (url) => {
       fetchedPages.push(String(url));
@@ -144,6 +147,15 @@ export function photoUpdate(
       ],
       ...(mediaGroupId ? { media_group_id: mediaGroupId } : {}),
       ...(caption ? { caption } : {}),
+    },
+  };
+}
+
+export function voiceUpdate(from: Sender = ann, { fileId = "voice-file" } = {}) {
+  return {
+    message: {
+      ...messageWithoutText(from),
+      voice: { file_id: fileId, file_unique_id: fileId, duration: 3, mime_type: "audio/ogg" },
     },
   };
 }

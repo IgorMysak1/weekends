@@ -15,6 +15,7 @@ import {
   says,
   scriptedAi,
 } from "./fake-ai.js";
+import { hears } from "./fake-transcriber.js";
 import {
   ann,
   buttonsOf,
@@ -25,6 +26,7 @@ import {
   photoUpdate,
   sentTexts,
   textUpdate,
+  voiceUpdate,
 } from "./harness.js";
 
 const englishAnn = { ...ann, language_code: "en" };
@@ -122,7 +124,7 @@ function buttonData(bot: ReturnType<typeof createTestBot>) {
 
 async function botWithOasisMenu(...script: Parameters<typeof scriptedAi>) {
   const ai = scriptedAi(readsMenu(oasisMenu), oasisDescriptions, ...script);
-  const bot = createTestBot({ ai });
+  const bot = createTestBot({ ai, transcriber: hears({ "voice-file": "Something to drink?" }) });
   await bot.sendUpdate(photoUpdate(englishAnn));
   await bot.settle();
   const session = await findActiveMenuSession(testDatabase(), await annsUserId());
@@ -750,6 +752,23 @@ describe("A typed wish", () => {
         "<b>Pilsner Urquell</b> · 70 CZK",
         "<blockquote>🎲 A Czech classic</blockquote>",
       ].join("\n"),
+    );
+  });
+});
+
+describe("A spoken wish", () => {
+  it("is answered like the same typed wish", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { ai, bot } = await botWithOasisMenu(
+      menuWish("something to drink"),
+      recommends({ picks: [{ name: "ayran", why: "Cold and salty, great with grill" }] }),
+    );
+
+    await bot.sendUpdate(voiceUpdate(englishAnn));
+
+    expect(ai.requests[2]?.messages.at(-1)?.content).toContain("Something to drink?");
+    expect(sentTexts(bot).at(-1)).toBe(
+      "<b>Ayran</b> · 60 CZK\n<blockquote>💡 Cold and salty, great with grill</blockquote>",
     );
   });
 });

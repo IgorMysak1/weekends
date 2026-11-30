@@ -1,4 +1,9 @@
-type SharedConfig = { botToken: string; databaseUrl: string; anthropicApiKey: string };
+type SharedConfig = {
+  botToken: string;
+  databaseUrl: string;
+  anthropicApiKey: string;
+  openaiApiKey?: string;
+};
 
 export type Config =
   | ({ mode: "polling" } & SharedConfig)
@@ -13,9 +18,16 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): Config
   const botToken = requiredVariable(environment, "BOT_TOKEN");
   const databaseUrl = requiredVariable(environment, "DATABASE_URL");
   const anthropicApiKey = requiredVariable(environment, "ANTHROPIC_API_KEY");
+  const openaiApiKey = environment.OPENAI_API_KEY;
+  const shared: SharedConfig = {
+    botToken,
+    databaseUrl,
+    anthropicApiKey,
+    ...(openaiApiKey ? { openaiApiKey } : {}),
+  };
   const mode = environment.UPDATE_MODE ?? "polling";
 
-  if (mode === "polling") return { mode, botToken, databaseUrl, anthropicApiKey };
+  if (mode === "polling") return { mode, ...shared };
   if (mode !== "webhook") {
     throw new Error(`UPDATE_MODE must be "polling" or "webhook", got "${mode}"`);
   }
@@ -26,9 +38,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): Config
   }
   return {
     mode,
-    botToken,
-    databaseUrl,
-    anthropicApiKey,
+    ...shared,
     webhookSecret,
     publicUrl: requiredVariable(environment, "PUBLIC_URL").replace(/\/+$/, ""),
     port: Number(environment.PORT ?? 3000),

@@ -1,4 +1,4 @@
-import { Bot, type Context, GrammyError, InlineKeyboard, matchFilter } from "grammy";
+import { Bot, type Context, GrammyError, InlineKeyboard } from "grammy";
 import type { BotFullInfo } from "grammy/types";
 import type { AiProvider, OnText } from "./ai-provider.js";
 import { type AlbumCollector, createAlbumCollector } from "./album-collector.js";
@@ -38,6 +38,7 @@ import { recommend } from "./recommendation.js";
 import { startReplyDraft } from "./reply-draft.js";
 import { appendSessionHistory, loadSessionHistory } from "./session-history.js";
 import { splitMessage } from "./split-message.js";
+import type { Transcriber } from "./transcriber.js";
 import { findOrCreateUser } from "./users.js";
 
 export type BotContext = Context & { user: User };
@@ -54,6 +55,7 @@ export type BotDependencies = {
   downloadFile?: DownloadFile;
   fetchPage?: FetchPage;
   menuPreparations?: BackgroundTasks<Menu>;
+  transcriber?: Transcriber;
 };
 
 const DEFAULT_DRAFT_UPDATE_INTERVAL_MILLISECONDS = 600;
@@ -69,6 +71,7 @@ export function createBot({
   downloadFile,
   fetchPage = createPublicFetch(),
   menuPreparations = createBackgroundTasks<Menu>(),
+  transcriber,
 }: BotDependencies): Bot<BotContext> {
   const bot = new Bot<BotContext>(token, { botInfo });
   const download: DownloadFile =
@@ -302,8 +305,7 @@ export function createBot({
     await context.answerCallbackQuery();
     await replyHtml(context, messagesFor(context.user.languageCode).menu.menuGone);
   });
-  bot.on("message:text", async (context) => {
-    const text = context.message.text;
+  const answerText = async (context: BotContext, text: string) => {
     const finished = await isOnboardingFinished(database, context.user.id);
     const activeSession = finished
       ? await findActiveMenuSession(database, context.user.id)
@@ -352,6 +354,27 @@ export function createBot({
     if (pendingMenu?.pending) {
       await replyWithDraft(context, () => readAndShowMenu(context, pendingMenu));
     }
+  };
+
+  const transcribe = async (fileId: string) => {
+    if (!transcriber) return undefined;
+    try {
+      const text = (await transcriber.transcribe(await download(fileId))).trim();
+      return text || undefined;
+    } catch (error) {
+      console.error("Transcription failed", error);
+      return undefined;
+    }
+  };
+
+  bot.on("message:text", (context) => answerText(context, context.message.text));
+  bot.on("message:voice", async (context) => {
+    const text = await transcribe(context.message.voice.file_id);
+    if (!text) {
+      await replyHtml(context, messagesFor(context.user.languageCode).voiceNotHeard);
+      return;
+    }
+    await answerText(context, text);
   });
   bot.on("message:photo", async (context) => {
     const photo = context.message.photo.at(-1);
@@ -363,11 +386,9 @@ export function createBot({
       note: context.message.caption,
     });
   });
-  bot
-    .on("message")
-    .drop(matchFilter("message:voice"), (context) =>
-      replyHtml(context, messagesFor(context.user.languageCode).unsupportedMessageHint),
-    );
+  bot.on("message", (context) =>
+    replyHtml(context, messagesFor(context.user.languageCode).unsupportedMessageHint),
+  );
   return bot;
 }
 

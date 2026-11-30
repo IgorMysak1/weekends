@@ -35,6 +35,18 @@ describe("loadConfig", () => {
     });
   });
 
+  it("reads the optional OpenAI key for voice messages", () => {
+    expect(loadConfig({ ...pollingEnvironment, OPENAI_API_KEY: "openai-key" })).toMatchObject({
+      openaiApiKey: "openai-key",
+    });
+  });
+
+  it("leaves the OpenAI key out when it is empty", () => {
+    expect(loadConfig({ ...pollingEnvironment, OPENAI_API_KEY: "" })).not.toHaveProperty(
+      "openaiApiKey",
+    );
+  });
+
   it("uses port 3000 when PORT is not set", () => {
     expect(loadConfig(webhookEnvironment)).toMatchObject({ port: 3000 });
   });

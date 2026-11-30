@@ -14,6 +14,7 @@ type FoodProfileFieldLabel = Exclude<keyof FoodProfile, "dietNote">;
 type Translation = {
   greeting: (firstName: string) => string;
   unsupportedMessageHint: string;
+  voiceNotHeard: string;
   somethingWentWrong: string;
   thinking: string;
   reset: {
@@ -99,6 +100,7 @@ const english: Translation = {
     ].join("\n\n"),
   unsupportedMessageHint:
     "🤔 Sorry, I can't read that. Send me a text message, or a menu as a link or photos.",
+  voiceNotHeard: "🎙 Sorry, I can't listen to this voice message. Could you type it instead?",
   somethingWentWrong: "😕 Sorry, something went wrong on my side. Please try again.",
   thinking: "💭 Thinking",
   reset: {
@@ -225,6 +227,8 @@ const ukrainian: Translation = {
     ].join("\n\n"),
   unsupportedMessageHint:
     "🤔 Вибач, я не можу це прочитати. Надішли мені текстове повідомлення або меню: посилання чи фото.",
+  voiceNotHeard:
+    "🎙 Вибач, я не можу прослухати це голосове повідомлення. Напиши, будь ласка, текстом.",
   somethingWentWrong: "😕 Вибач, у мене щось пішло не так. Спробуй ще раз.",
   thinking: "💭 Думаю",
   reset: {
