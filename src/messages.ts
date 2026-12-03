@@ -70,6 +70,9 @@ type Translation = {
     foundOnStreet: (street: string) => string;
     foundNearby: string;
     nothingNearby: string;
+    searchFurtherButton: string;
+    foundFurther: string;
+    nothingFurther: string;
     unavailable: string;
     distance: (meters: number) => string;
     todayHours: (hours: string) => string;
@@ -206,6 +209,10 @@ const english: Translation = {
     foundNearby: "📍 I found these places nearby. Which one are you at?",
     nothingNearby:
       "🤷 I couldn't find any café, bar or restaurant within 150 m of you. Send me the menu as a link or a photo instead 📸",
+    searchFurtherButton: "🔎 Search further (up to 1 km)",
+    foundFurther: "📍 Further away I found these places. Which one do you want?",
+    nothingFurther:
+      "🤷 There's no café, bar or restaurant within 1 km either. Send me the menu as a link or a photo 📸",
     unavailable:
       "😕 Sorry, I can't look up places right now. Send me a link to the menu or a photo of it 📸",
     distance: (meters) => `${meters} m`,
@@ -357,6 +364,10 @@ const ukrainian: Translation = {
     foundNearby: "📍 Поруч я знайшов такі заклади. У якому ти?",
     nothingNearby:
       "🤷 Я не знайшов жодного кафе, бару чи ресторану в межах 150 м від тебе. Надішли мені меню посиланням або фото 📸",
+    searchFurtherButton: "🔎 Шукати далі (до 1 км)",
+    foundFurther: "📍 Трохи далі я знайшов такі заклади. Який тобі потрібен?",
+    nothingFurther:
+      "🤷 У межах 1 км теж немає жодного кафе, бару чи ресторану. Надішли мені меню посиланням або фото 📸",
     unavailable:
       "😕 Вибач, зараз я не можу шукати заклади. Надішли мені посилання на меню або його фото 📸",
     distance: (meters) => `${meters} м`,

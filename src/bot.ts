@@ -34,8 +34,17 @@ import {
 } from "./onboarding.js";
 import { type FetchPage, readMenuSite } from "./menu-site.js";
 import { findPlaceMenu } from "./place-menu-search.js";
-import { PLACE_DATA, placeCard, placeList, searchNearby } from "./place-search.js";
-import type { PlacesClient } from "./places.js";
+import {
+  FURTHER_DATA,
+  FURTHER_RADII_METERS,
+  NEARBY_RADII_METERS,
+  PLACE_DATA,
+  placeCard,
+  placeList,
+  searchFurtherKeyboard,
+  searchNearby,
+} from "./place-search.js";
+import type { Coordinates, PlacesClient } from "./places.js";
 import { createPublicFetch } from "./public-fetch.js";
 import { recommend } from "./recommendation.js";
 import { startReplyDraft } from "./reply-draft.js";
@@ -320,6 +329,12 @@ export function createBot({
     }
     await showMenuPage(context, session, menu, view, Number(page));
   });
+  bot.callbackQuery(FURTHER_DATA, async (context) => {
+    await context.answerCallbackQuery();
+    await context.editMessageReplyMarkup().catch(() => {});
+    const [, latitude, longitude] = context.match;
+    await showPlaces(context, { latitude: Number(latitude), longitude: Number(longitude) }, true);
+  });
   bot.callbackQuery(PLACE_DATA, async (context) => {
     await context.answerCallbackQuery();
     await context.editMessageReplyMarkup().catch(() => {});
@@ -454,24 +469,39 @@ export function createBot({
       note: context.message.caption,
     });
   });
-  bot.on("message:location", async (context) => {
-    const { latitude, longitude } = context.message.location;
+  const showPlaces = async (context: BotContext, center: Coordinates, further: boolean) => {
     const languageCode = context.user.languageCode;
     const messages = messagesFor(languageCode).places;
     let found;
     try {
-      found = await searchNearby(places, { latitude, longitude }, languageCode);
+      found = await searchNearby(
+        places,
+        center,
+        languageCode,
+        further ? FURTHER_RADII_METERS : NEARBY_RADII_METERS,
+      );
     } catch (error) {
       console.error("Place Search failed", error instanceof Error ? error.message : error);
       await replyHtml(context, messages.unavailable);
       return;
     }
-    if (found.length === 0) {
-      await replyHtml(context, messages.nothingNearby);
+    if (found.length === 0 && further) {
+      await replyHtml(context, messages.nothingFurther);
       return;
     }
-    const list = placeList(found, languageCode);
+    if (found.length === 0) {
+      await replyHtml(context, messages.nothingNearby, {
+        reply_markup: searchFurtherKeyboard(center, languageCode),
+      });
+      return;
+    }
+    const list = placeList(found, languageCode, { further });
     await replyHtml(context, list.text, { reply_markup: list.keyboard });
+  };
+
+  bot.on("message:location", async (context) => {
+    const { latitude, longitude } = context.message.location;
+    await showPlaces(context, { latitude, longitude }, false);
   });
   bot.on("message", (context) =>
     replyHtml(context, messagesFor(context.user.languageCode).unsupportedMessageHint),

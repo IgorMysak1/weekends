@@ -159,6 +159,53 @@ describe("Place Search from a location", () => {
     expect(sentTexts(bot)).toEqual([
       "🤷 I couldn't find any café, bar or restaurant within 150 m of you. Send me the menu as a link or a photo instead 📸",
     ]);
+    expect(buttonData(bot)).toEqual([
+      ["🔎 Search further (up to 1 km)", "further:50.08745:14.42067"],
+    ]);
+  });
+
+  it("searches further, up to 500 m and then 1 km, when the User asks", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const places = fakePlaces({
+      nearby: {
+        1000: [placeNear("cafe-far", "Kavárna", 720), placeNear("bar-far", "U Fleků", 310)],
+      },
+    });
+    const bot = createTestBot({ places });
+
+    await bot.sendUpdate(buttonTapUpdate("further:50.08745:14.42067", englishAnn));
+
+    expect(places.searches).toEqual([
+      {
+        center: { latitude: 50.087_45, longitude: 14.420_67 },
+        radiusMeters: 500,
+        languageCode: "en",
+      },
+      {
+        center: { latitude: 50.087_45, longitude: 14.420_67 },
+        radiusMeters: 1000,
+        languageCode: "en",
+      },
+    ]);
+    expect(sentTexts(bot)).toEqual([
+      "📍 Further away I found these places. Which one do you want?",
+    ]);
+    expect(buttonData(bot)).toEqual([
+      ["U Fleků · 310 m", "place:310:bar-far"],
+      ["Kavárna · 720 m", "place:720:cafe-far"],
+    ]);
+  });
+
+  it("says so when there's nothing within 1 km either", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const bot = createTestBot({ places: fakePlaces() });
+
+    await bot.sendUpdate(buttonTapUpdate("further:50.08745:14.42067", englishAnn));
+
+    expect(sentTexts(bot)).toEqual([
+      "🤷 There's no café, bar or restaurant within 1 km either. Send me the menu as a link or a photo 📸",
+    ]);
+    expect(buttonData(bot)).toEqual([]);
   });
 
   it("shows the distance on buttons whose names would otherwise be the same", async () => {

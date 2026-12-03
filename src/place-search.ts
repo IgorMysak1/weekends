@@ -9,9 +9,13 @@ import {
   type PlacesClient,
 } from "./places.js";
 
-const SEARCH_RADII_METERS = [25, 50, 150] as const;
+export const NEARBY_RADII_METERS = [25, 50, 150];
+export const FURTHER_RADII_METERS = [500, 1000];
 
 export const PLACE_DATA = /^place:(\d+):([\w-]+)$/;
+export const FURTHER_DATA = /^further:(-?\d+(?:\.\d+)?):(-?\d+(?:\.\d+)?)$/;
+
+const COORDINATE_DECIMALS = 5;
 
 const MAX_CALLBACK_DATA_BYTES = 64;
 
@@ -21,8 +25,9 @@ export async function searchNearby(
   places: PlacesClient,
   center: Coordinates,
   languageCode: string | null,
+  radii: number[],
 ): Promise<FoundPlace[]> {
-  for (const radiusMeters of SEARCH_RADII_METERS) {
+  for (const radiusMeters of radii) {
     const found = await places.nearby({ center, radiusMeters, languageCode });
     if (found.length > 0) {
       return found
@@ -36,6 +41,7 @@ export async function searchNearby(
 export function placeList(
   found: FoundPlace[],
   languageCode: string | null,
+  { further = false }: { further?: boolean } = {},
 ): { text: string; keyboard: InlineKeyboard } {
   const messages = messagesFor(languageCode).places;
   const street = found.find((place) => place.street)?.street;
@@ -46,15 +52,29 @@ export function placeList(
     const sharesName = found.some(
       (other) => other !== place && other.name.toLowerCase() === place.name.toLowerCase(),
     );
-    const label = sharesName
-      ? `${place.name} · ${messages.distance(place.distanceMeters)}`
-      : place.name;
+    const label =
+      further || sharesName
+        ? `${place.name} · ${messages.distance(place.distanceMeters)}`
+        : place.name;
     keyboard.text(label, data).row();
   }
+  if (further) return { text: messages.foundFurther, keyboard };
   return {
     text: street ? messages.foundOnStreet(escapeHtml(street)) : messages.foundNearby,
     keyboard,
   };
+}
+
+export function searchFurtherKeyboard(
+  center: Coordinates,
+  languageCode: string | null,
+): InlineKeyboard {
+  const latitude = center.latitude.toFixed(COORDINATE_DECIMALS);
+  const longitude = center.longitude.toFixed(COORDINATE_DECIMALS);
+  return new InlineKeyboard().text(
+    messagesFor(languageCode).places.searchFurtherButton,
+    `further:${latitude}:${longitude}`,
+  );
 }
 
 export function placeCard(
