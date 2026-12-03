@@ -311,6 +311,10 @@ async function readMenuContent({
         mediaType: imageMediaType(photo),
         data: Buffer.from(photo).toString("base64"),
       })),
+      {
+        type: "text",
+        text: "A photo may show the menu only in part: cut off, from afar, at an angle or a bit blurry. Save every item you can read, with its price when you can read it, and leave out what you can't.",
+      },
     ],
     [],
     readingSystemPrompt(profile, languageCode),

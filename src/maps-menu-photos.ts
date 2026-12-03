@@ -16,7 +16,7 @@ export const MENU_PHOTOS_TOOL: AiTool = {
         type: "array",
         items: { type: "integer" },
         description:
-          "The numbers of the photos that show the menu itself (a printed menu, a menu board, a price list), clearly enough to read its items. Empty when none does.",
+          "The numbers of the photos where at least some menu items or prices can be read, even if the menu is only part of the photo. Empty when none.",
       },
     },
     required: ["photos"],
@@ -66,7 +66,8 @@ export async function pickMenuPhotos({
 
 const SYSTEM_PROMPT = [
   "You look through photos of a restaurant, café or bar that people posted on Google Maps, to find its menu.",
-  "Keep only the photos that show the menu itself, so an app can read its items and prices: a printed or handwritten menu, a menu board, a price list.",
-  "Leave out photos of dishes, drinks, rooms, the outside and people, and menus too blurry or far away to read.",
+  "Keep every photo where at least some menu items or prices can be read: a printed or handwritten menu, a menu board, a chalkboard, a price list, a menu lying on a table.",
+  "Keep it even when the menu is only part of the photo, in the background, at an angle, cut off or a bit blurry, as long as some of it is readable.",
+  "Leave out photos with no readable menu text at all: only dishes, drinks, rooms, the outside or people.",
   "Answer only by calling menu_photos.",
 ].join("\n");
