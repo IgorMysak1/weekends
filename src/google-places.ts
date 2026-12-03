@@ -80,7 +80,7 @@ export function createGooglePlaces(
         {
           method: "POST",
           body: JSON.stringify({
-            includedTypes: FOOD_AND_DRINK_TYPES,
+            includedPrimaryTypes: FOOD_AND_DRINK_TYPES,
             maxResultCount: MAX_RESULTS,
             rankPreference: "DISTANCE",
             ...(languageCode ? { languageCode: language(languageCode) } : {}),

@@ -20,7 +20,7 @@ function fakeGoogle(answer: unknown, status = 200) {
 const wednesdayNoonInPrague = () => new Date("2026-12-02T11:00:00Z");
 
 describe("Google Places client", () => {
-  it("searches nearby for food and drink Places only, closest first", async () => {
+  it("searches nearby for Places that are mainly food and drink, closest first", async () => {
     const google = fakeGoogle({
       places: [
         {
@@ -60,7 +60,7 @@ describe("Google Places client", () => {
       "places.id,places.displayName,places.location,places.addressComponents",
     );
     expect(request?.body).toEqual({
-      includedTypes: [
+      includedPrimaryTypes: [
         "restaurant",
         "cafe",
         "coffee_shop",
