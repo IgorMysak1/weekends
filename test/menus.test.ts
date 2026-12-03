@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { type FoodProfileChanges, updateFoodProfile } from "../src/food-profile-store.js";
 import { findActiveMenuSession } from "../src/menu-sessions.js";
@@ -942,5 +943,59 @@ describe("Follow-ups in a Menu Session", () => {
     expect(ai.requests[4]?.system).toContain(
       "The allergy and avoided-food marks were judged against an older Food Profile",
     );
+  });
+});
+
+function solid(width: number, height: number) {
+  return sharp({
+    create: { width, height, channels: 3, background: { r: 240, g: 240, b: 240 } },
+  })
+    .png()
+    .toBuffer();
+}
+
+describe("Menus shown as pictures on a website", () => {
+  it("reads the menu from the page's big pictures when the page has no menu text", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const link = "https://trdelnik.example.com/menu/";
+    const ai = scriptedAi(menuLink(link), readsMenu(oasisMenu), describesItems([]));
+    const bot = createTestBot({
+      ai,
+      pages: {
+        [link]: [
+          "<html><head><title>Menu</title></head><body>",
+          '<img src="/uploads/logo.png" width="120" height="120" alt="logo">',
+          "<h1>Our selection. Freshly baked.</h1>",
+          '<a class="gallery-item" href="/uploads/basic-scaled.png"><img src="/uploads/basic-300x300.png"></a>',
+          '<a class="gallery-item" href="/uploads/nut-cream.png"><img src="/uploads/nut-cream-300x300.png"></a>',
+          "</body></html>",
+        ].join(""),
+        "https://trdelnik.example.com/uploads/logo.png": await solid(120, 120),
+        "https://trdelnik.example.com/uploads/basic-scaled.png": await solid(2560, 2560),
+        "https://trdelnik.example.com/uploads/nut-cream.png": await solid(1000, 1400),
+      },
+    });
+
+    await bot.sendUpdate(textUpdate(link, englishAnn));
+    await bot.settle();
+
+    expect(bot.fetchedPages).not.toContain(
+      "https://trdelnik.example.com/uploads/basic-300x300.png",
+    );
+    const reading = ai.requests[1]?.messages[0]?.content;
+    const images = Array.isArray(reading)
+      ? reading.flatMap((part) => (part.type === "image" ? [part] : []))
+      : [];
+    const sizes = await Promise.all(
+      images.map(async (image) => {
+        const { width, height } = await sharp(Buffer.from(image.data, "base64")).metadata();
+        return [image.mediaType, width, height];
+      }),
+    );
+    expect(sizes).toEqual([
+      ["image/jpeg", 1568, 1568],
+      ["image/jpeg", 1000, 1400],
+    ]);
+    expect(sentTexts(bot).at(-1)).toContain("On the menu:");
   });
 });

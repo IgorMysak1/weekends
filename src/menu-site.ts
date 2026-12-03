@@ -1,3 +1,4 @@
+import { readableImage } from "./image-editing.js";
 import { type Dish, type MenuPage, type MenuTab, parseMenuPage } from "./menu-page.js";
 
 const MAX_PAGES = 25;
@@ -6,6 +7,8 @@ const CONCURRENT_FETCHES = 6;
 const MIN_PAGE_TEXT_LENGTH = 500;
 const MAX_PAGE_TEXT_LENGTH = 15_000;
 const PAGE_TIMEOUT_MILLISECONDS = 10_000;
+const MAX_MENU_IMAGES = 12;
+const MAX_IMAGE_BYTES = 15_000_000;
 const BROWSER_HEADERS = {
   "User-Agent":
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
@@ -50,7 +53,37 @@ export async function readMenuSite(url: string, fetchPage: FetchPage): Promise<S
       }
     }
   }
-  return siteMenu(read, missing);
+  const menu = siteMenu(read, missing);
+  if (menu) return menu;
+  const images = await menuImages(read, fetchPage);
+  if (images.length === 0) return null;
+  return { ...emptySiteMenu(read, missing), images };
+}
+
+async function menuImages(read: ReadTab[], fetchPage: FetchPage): Promise<Uint8Array[]> {
+  const urls = [...new Set(read.flatMap(({ page }) => page.images))].slice(0, MAX_MENU_IMAGES);
+  const images = await mapConcurrently(urls, CONCURRENT_FETCHES, (url) =>
+    loadImage(url, fetchPage),
+  );
+  return images.filter((image) => image !== undefined);
+}
+
+async function loadImage(url: string, fetchPage: FetchPage): Promise<Uint8Array | undefined> {
+  try {
+    const response = await fetchPage(url, {
+      headers: { ...BROWSER_HEADERS, Accept: "image/*" },
+      redirect: "follow",
+      signal: AbortSignal.timeout(PAGE_TIMEOUT_MILLISECONDS),
+    });
+    if (!response.ok || !(response.headers.get("content-type") ?? "").startsWith("image/")) {
+      return undefined;
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return bytes.length > MAX_IMAGE_BYTES ? undefined : await readableImage(bytes);
+  } catch (error) {
+    console.error("Could not read a menu image", url, error);
+    return undefined;
+  }
 }
 
 async function loadPage(url: string, fetchPage: FetchPage): Promise<MenuPage | undefined> {
@@ -113,6 +146,7 @@ export type SiteMenu = {
   pricesInMinorUnits: boolean;
   dishes: SiteDish[];
   texts: { name: string; text: string }[];
+  images: Uint8Array[];
   missing: string[];
 };
 
@@ -139,6 +173,10 @@ function siteMenu(read: ReadTab[], missing: MissingTab[]): SiteMenu | null {
             text: tab.page.text.slice(0, MAX_PAGE_TEXT_LENGTH),
           }));
   if (dishes.length === 0 && texts.length === 0) return null;
+  return { ...emptySiteMenu(read, missing), dishes, texts };
+}
+
+function emptySiteMenu(read: ReadTab[], missing: MissingTab[]): SiteMenu {
   const [first] = read;
   return {
     title: first?.page.title ?? "",
@@ -146,8 +184,9 @@ function siteMenu(read: ReadTab[], missing: MissingTab[]): SiteMenu | null {
     pricesInMinorUnits: MINOR_UNIT_PRICE_HOSTS.some((host) =>
       host.test(new URL(first?.url ?? "https://unknown.invalid").hostname),
     ),
-    dishes,
-    texts,
+    dishes: [],
+    texts: [],
+    images: [],
     missing: missing.map((tab) =>
       tab.reason === "unreadable" ? tab.name : `${tab.name} (not opened: too many pages)`,
     ),

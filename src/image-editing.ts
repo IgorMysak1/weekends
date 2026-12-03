@@ -27,3 +27,29 @@ export async function cropImage(image: Uint8Array, area: ImageArea): Promise<Uin
     .toBuffer();
   return new Uint8Array(cropped);
 }
+
+const MIN_SIDE_PIXELS = 400;
+const MIN_AREA_PIXELS = 400_000;
+
+export async function readableImage(image: Uint8Array): Promise<Uint8Array | undefined> {
+  try {
+    const { width = 0, height = 0 } = await sharp(image).rotate().metadata();
+    if (Math.min(width, height) < MIN_SIDE_PIXELS || width * height < MIN_AREA_PIXELS) {
+      return undefined;
+    }
+    const resized = await sharp(image)
+      .rotate()
+      .resize({
+        width: MAX_SIDE_PIXELS,
+        height: MAX_SIDE_PIXELS,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 90 })
+      .toBuffer();
+    return new Uint8Array(resized);
+  } catch {
+    return undefined;
+  }
+}

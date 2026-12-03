@@ -281,6 +281,10 @@ async function readMenuContent({
     const site = await readSite(toRead.url);
     const system = readingSystemPrompt(profile, languageCode);
     if (site && site.dishes.length > 0) return describeSiteMenu(ai, site, system);
+    if (site && site.images.length > 0) {
+      const intro = `The menu page ${toRead.url} shows its menu as pictures. They may include pictures that aren't the menu, and the same item twice: include each item once.`;
+      return extractMenu(ai, photoContent(site.images, intro), site.missing, system);
+    }
     const content: AiContent[] = site
       ? [
           { type: "text", text: `Here's the text of the menu pages from ${toRead.url}:` },
@@ -298,27 +302,30 @@ async function readMenuContent({
   const photos = await Promise.all(toRead.fileIds.map((fileId) => downloadFile(fileId)));
   return extractMenu(
     ai,
-    [
-      {
-        type: "text",
-        text:
-          photos.length > 1
-            ? "Here's the menu, in several photos. They may overlap or show the same page twice: include each item once."
-            : "Here's the menu:",
-      },
-      ...photos.map((photo) => ({
-        type: "image" as const,
-        mediaType: imageMediaType(photo),
-        data: Buffer.from(photo).toString("base64"),
-      })),
-      {
-        type: "text",
-        text: "A photo may show the menu only in part: cut off, from afar, at an angle or a bit blurry. Save every item you can read, with its price when you can read it. Leave out items whose name is cut off or hidden, and photos that show no menu.",
-      },
-    ],
+    photoContent(
+      photos,
+      photos.length > 1
+        ? "Here's the menu, in several photos. They may overlap or show the same page twice: include each item once."
+        : "Here's the menu:",
+    ),
     [],
     readingSystemPrompt(profile, languageCode),
   );
+}
+
+function photoContent(photos: Uint8Array[], intro: string): AiContent[] {
+  return [
+    { type: "text", text: intro },
+    ...photos.map((photo) => ({
+      type: "image" as const,
+      mediaType: imageMediaType(photo),
+      data: Buffer.from(photo).toString("base64"),
+    })),
+    {
+      type: "text",
+      text: "A photo may show the menu only in part: cut off, from afar, at an angle or a bit blurry. Save every item you can read, with its price when you can read it. Leave out items whose name is cut off or hidden, and photos that show no menu.",
+    },
+  ];
 }
 
 type SiteCategory = { id: string; name: string; dishes: { id: string; dish: SiteDish }[] };

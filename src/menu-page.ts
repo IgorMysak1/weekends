@@ -10,6 +10,7 @@ export type MenuPage = {
   text: string;
   tabs: MenuTab[];
   currentTab?: string;
+  images: string[];
 };
 
 const SLUG_KEYS = ["hurl", "slug", "path", "href", "url", "link", "permalink"] as const;
@@ -28,7 +29,55 @@ export function parseMenuPage(html: string, url: string): MenuPage {
     text: visibleText(html),
     tabs: uniqueTabs([...dataTabs.tabs, ...linkTabs(html, url)], url),
     currentTab: dataTabs.currentTab,
+    images: pageImages(html, url),
   };
+}
+
+const IMAGE_FILE = /\.(jpe?g|png|webp)$/i;
+const NOT_A_MENU_IMAGE = /logo|icon|favicon|avatar|sprite|placeholder|flag|badge|banner|emoji/i;
+const MIN_DECLARED_PIXELS = 300;
+const SIZE_SUFFIX = /-(\d+x\d+|scaled)(?=\.\w+$)/gi;
+
+function pageImages(html: string, url: string): string[] {
+  const page = new URL(url);
+  const images = new Map<string, string>();
+  const add = (value: string | undefined, preferred: boolean) => {
+    const target = value ? safeUrl(decodeEntities(value.trim()), page) : undefined;
+    if (!target || !/^https?:$/.test(target.protocol)) return;
+    target.hash = "";
+    const fileName = target.pathname.split("/").at(-1) ?? "";
+    if (!IMAGE_FILE.test(fileName) || NOT_A_MENU_IMAGE.test(fileName)) return;
+    const key = `${target.host}${target.pathname.replaceAll(SIZE_SUFFIX, "")}`;
+    const known = images.get(key);
+    if (!known || (preferred && SIZE_SUFFIX.test(known))) images.set(key, target.href);
+    SIZE_SUFFIX.lastIndex = 0;
+  };
+  for (const [tag = "", name = ""] of html.matchAll(/<(a|img)\b[^>]*>/gi)) {
+    const attribute = (key: string) =>
+      new RegExp(String.raw`\b${key}\s*=\s*["']([^"']+)["']`, "i").exec(tag)?.[1];
+    if (name.toLowerCase() === "a") {
+      add(attribute("href"), true);
+      continue;
+    }
+    const declared = [attribute("width"), attribute("height")].map(Number);
+    if (declared.some((size) => size > 0 && size < MIN_DECLARED_PIXELS)) continue;
+    if (
+      NOT_A_MENU_IMAGE.test(attribute("alt") ?? "") ||
+      NOT_A_MENU_IMAGE.test(attribute("class") ?? "")
+    ) {
+      continue;
+    }
+    add(largestSource(attribute("srcset")) ?? attribute("data-src") ?? attribute("src"), false);
+  }
+  return [...images.values()];
+}
+
+function largestSource(srcset: string | undefined): string | undefined {
+  const sources = (srcset ?? "").split(",").flatMap((entry) => {
+    const [source, size = ""] = entry.trim().split(/\s+/);
+    return source ? [{ source, width: Number.parseInt(size, 10) || 0 }] : [];
+  });
+  return sources.toSorted((first, second) => second.width - first.width)[0]?.source;
 }
 
 function pageTitle(html: string): string {

@@ -26,7 +26,7 @@ export function createTestBot({
   places = fakePlaces(),
 }: {
   ai?: AiProvider;
-  pages?: Record<string, string>;
+  pages?: Record<string, string | Uint8Array>;
   transcriber?: Transcriber;
   places?: PlacesClient;
 } = {}) {
@@ -48,9 +48,11 @@ export function createTestBot({
     fetchPage: async (url) => {
       fetchedPages.push(String(url));
       const page = pages[String(url)];
-      return page === undefined
-        ? new Response("Not found", { status: 404 })
-        : new Response(page, { headers: { "content-type": "text/html; charset=utf-8" } });
+      if (page === undefined) return new Response("Not found", { status: 404 });
+      if (typeof page !== "string") {
+        return new Response(new Uint8Array(page), { headers: { "content-type": "image/png" } });
+      }
+      return new Response(page, { headers: { "content-type": "text/html; charset=utf-8" } });
     },
   });
 

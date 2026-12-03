@@ -1,7 +1,7 @@
 import type { AiContent, AiProvider, AiTool } from "./ai-provider.js";
 import { isRecord, list } from "./ai-values.js";
 import { imageMediaType } from "./image-type.js";
-import { cropImage, type ImageArea } from "./image-crop.js";
+import { cropImage, type ImageArea } from "./image-editing.js";
 import type { PlaceDetails, PlacesClient } from "./places.js";
 
 export const MAX_MAPS_PHOTOS = 10;
