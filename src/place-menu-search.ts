@@ -70,6 +70,24 @@ export const MENU_FOUND_TOOL: AiTool = {
         description:
           "For matching_page, chain_website, and own_website when Google lists no website: true when the page is for the Place's city.",
       },
+      branchMenus: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            url: { type: "string" },
+            branch: {
+              type: "string",
+              description:
+                "The branch the page is for, as the page names it: its street or district.",
+            },
+          },
+          required: ["url", "branch"],
+        },
+        description:
+          "When the Place is one of several branches: every menu page you saw on the same site that is for one branch only.",
+      },
     },
     required: ["url", "belongsBy"],
   },
@@ -114,13 +132,39 @@ function verifiedMenu(input: unknown, place: PlaceDetails): FoundMenu | undefine
     list(input.matches).some((match) => MENU_MATCHES.some((known) => known === match));
   if (source === "own_website") {
     const onListedSite = place.website !== undefined && sameSite(url, place.website);
-    return onListedSite || (place.website === undefined && matchesPlace)
-      ? { url, source }
-      : undefined;
+    if (!onListedSite && !(place.website === undefined && matchesPlace)) return undefined;
   }
   if (source === "chain_website" && input.cityMatches !== true) return undefined;
   if (source === "matching_page" && !matchesPlace) return undefined;
-  return { url, source };
+  return { url: branchMenu(input.branchMenus, url, place) ?? url, source };
+}
+
+function branchMenu(branchMenus: unknown, chainUrl: string, place: PlaceDetails) {
+  const marks = branchMarks(place);
+  for (const candidate of list(branchMenus)) {
+    if (!isRecord(candidate) || typeof candidate.branch !== "string") continue;
+    const url = parseMenuUrl(candidate);
+    if (!url || siteHost(url) !== siteHost(chainUrl)) continue;
+    const branch = comparable(candidate.branch);
+    if (marks.some((mark) => branch.includes(mark))) return url;
+  }
+  return undefined;
+}
+
+function branchMarks(place: PlaceDetails): string[] {
+  const districts = (place.address ?? "").split(",").slice(1);
+  return [place.street, ...districts]
+    .map((mark) => comparable((mark ?? "").replaceAll(/\d+(?:\s*\/\s*\d+)?/g, "")))
+    .filter((mark) => mark.length >= 4 && mark !== comparable(place.city ?? ""));
+}
+
+function comparable(text: string): string {
+  return text
+    .normalize("NFD")
+    .replaceAll(/\p{M}/gu, "")
+    .toLowerCase()
+    .replaceAll(/\s+/g, " ")
+    .trim();
 }
 
 function isBlockedMenuSite(url: string): boolean {
@@ -154,7 +198,8 @@ const SYSTEM_PROMPT = [
   "A menu page counts only if one of these is true:",
   "- It's on the Place's own website (own_website), or the website links to it (linked_from_website), for example a QR-menu service. When Google lists no website, a site that is clearly the Place's own still counts as own_website, but only if it shows the Place's city and its street or phone number: give those in matches and cityMatches.",
   "- It shows the Place's name and is for the Place's city, and also shows at least one of: the Place's street, its phone number, or a website or Instagram link that Google also lists (matching_page).",
-  "- It's the official menu of the chain the Place belongs to, for the same city (chain_website). When the chain has a menu for this very branch, use that one instead.",
+  "- It's the official menu of the chain the Place belongs to, for the same city (chain_website).",
+  "When the Place is one of several branches, look for a menu of this very branch, and list every branch-only menu page you see in branchMenus, with the branch each is for.",
   "",
   "Never use delivery or ordering services (Glovo, Wolt, Bolt Food, Uber Eats, Foodpanda and the like) or review and aggregator sites (Tripadvisor, Yelp, Restaurant Guru and the like): their prices and items differ from the Place's.",
   "Menus are often a few clicks deep: behind a Menu link in the navigation or burger menu, or split into tabs per category. Open those links and give the page that holds the menu itself, not the home page, unless the menu is on the home page.",

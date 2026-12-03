@@ -607,6 +607,76 @@ describe("Picking a Place", () => {
     });
   });
 
+  it("uses the menu of this very branch when a chain has one, not the chain's general menu", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { bot } = louvreBot(
+      findsMenu({
+        url: "https://chain.example.com/praha/menu",
+        belongsBy: "chain_website",
+        cityMatches: true,
+        branchMenus: [
+          { url: "https://chain.example.com/karlin/menu", branch: "Karlín, Křižíkova 12" },
+          { url: "https://chain.example.com/narodni/menu", branch: "Narodni 22" },
+        ],
+      }),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.settle();
+
+    expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
+      url: "https://chain.example.com/narodni/menu",
+      menuSource: "chain_website",
+    });
+  });
+
+  it("uses this branch's menu on the Place's own website too", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { bot } = louvreBot(
+      findsMenu({
+        url: "https://www.cafelouvre.cz/menu",
+        belongsBy: "own_website",
+        branchMenus: [{ url: "https://www.cafelouvre.cz/narodni/menu", branch: "Národní" }],
+      }),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.settle();
+
+    expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
+      url: "https://www.cafelouvre.cz/narodni/menu",
+      menuSource: "own_website",
+    });
+  });
+
+  it("keeps the chain's general menu when the branch menus are for other branches or other sites", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { bot } = louvreBot(
+      findsMenu({
+        url: "https://chain.example.com/praha/menu",
+        belongsBy: "chain_website",
+        cityMatches: true,
+        branchMenus: [
+          { url: "https://chain.example.com/karlin/menu", branch: "Karlín" },
+          { url: "https://elsewhere.example.org/narodni", branch: "Národní 22" },
+        ],
+      }),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.settle();
+
+    expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
+      url: "https://chain.example.com/praha/menu",
+    });
+  });
+
   it("replaces the active Menu Session with the one it found", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const earlier = await saveMenu(
