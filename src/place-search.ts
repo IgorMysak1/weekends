@@ -56,9 +56,20 @@ export async function searchArea(
     radiusMeters: area.radiusMeters,
     languageCode,
   });
-  return found
+  return withoutPinnedPiles(found)
     .map((place) => ({ ...place, distanceMeters: distanceMeters(area.center, place.location) }))
     .toSorted((first, second) => first.distanceMeters - second.distanceMeters);
+}
+
+function spot({ location }: NearbyPlace): string {
+  return `${location.latitude},${location.longitude}`;
+}
+
+function withoutPinnedPiles(found: NearbyPlace[]): NearbyPlace[] {
+  const placesPerSpot = new Map<string, number>();
+  for (const place of found)
+    placesPerSpot.set(spot(place), (placesPerSpot.get(spot(place)) ?? 0) + 1);
+  return found.filter((place) => place.street || placesPerSpot.get(spot(place)) === 1);
 }
 
 export function placeList(

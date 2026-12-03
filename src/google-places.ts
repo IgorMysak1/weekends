@@ -82,7 +82,7 @@ export function createGooglePlaces(
           body: JSON.stringify({
             includedPrimaryTypes: FOOD_AND_DRINK_TYPES,
             maxResultCount: MAX_RESULTS,
-            rankPreference: "DISTANCE",
+            rankPreference: "POPULARITY",
             ...(languageCode ? { languageCode: language(languageCode) } : {}),
             locationRestriction: {
               circle: {

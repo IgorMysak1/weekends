@@ -20,7 +20,7 @@ function fakeGoogle(answer: unknown, status = 200) {
 const wednesdayNoonInPrague = () => new Date("2026-12-02T11:00:00Z");
 
 describe("Google Places client", () => {
-  it("searches nearby for Places that are mainly food and drink, closest first", async () => {
+  it("searches nearby for the most popular Places that are mainly food and drink", async () => {
     const google = fakeGoogle({
       places: [
         {
@@ -74,7 +74,7 @@ describe("Google Places client", () => {
         "food_court",
       ],
       maxResultCount: 20,
-      rankPreference: "DISTANCE",
+      rankPreference: "POPULARITY",
       languageCode: "uk",
       locationRestriction: {
         circle: { center: { latitude: 50.0814, longitude: 14.4186 }, radius: 25 },

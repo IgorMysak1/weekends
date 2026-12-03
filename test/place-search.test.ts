@@ -182,6 +182,33 @@ describe("Place Search from a location", () => {
     ]);
   });
 
+  it("hides a pile of Places with no street pinned to one spot, but keeps a lone one", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { street: _street, ...pinned } = placeNear("junk-1", "Spotkanie", 24);
+    const { street: _noStreet, ...kiosk } = placeNear("kiosk", "Park kiosk", 60);
+    const places = fakePlaces({
+      nearby: {
+        100: [
+          placeNear("matoka", "MATOKA", 34, "Slezská"),
+          pinned,
+          { ...pinned, id: "junk-2", name: "Sakora paruge" },
+          { ...pinned, id: "junk-3", name: "Trejor" },
+          kiosk,
+        ],
+      },
+    });
+    const bot = createTestBot({ places });
+
+    await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
+
+    expect(buttonData(bot).map(([text]) => text)).toEqual([
+      "MATOKA · 34 m",
+      "Park kiosk · 60 m",
+      "🔎 Up to 500 m",
+      "🔎 Up to 1 km",
+    ]);
+  });
+
   it("says plainly when nothing is found within 100 m and offers to look within 500 m or 1 km", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const bot = createTestBot({ places: fakePlaces() });
