@@ -21,7 +21,14 @@ export type AiTool = {
 
 export type AiToolCall = { id: string; name: string; input: unknown };
 
-export type AiRequest = { system: string; messages: AiMessage[]; tools: AiTool[] };
+export type WebSearch = { blockedDomains: string[] };
+
+export type AiRequest = {
+  system: string;
+  messages: AiMessage[];
+  tools: AiTool[];
+  webSearch?: WebSearch;
+};
 
 export type AiResponse = {
   text: string;

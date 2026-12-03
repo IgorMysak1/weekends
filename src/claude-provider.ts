@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type {
+  BetaContentBlock,
   BetaContentBlockParam,
   BetaMessage,
   BetaMessageParam,
@@ -10,27 +11,43 @@ import type { AiContent, AiMessage, AiProvider, AiRequest, AiResponse } from "./
 
 const MODEL = "claude-sonnet-5-5";
 const MAX_TOKENS = 16_000;
+const MAX_WEB_USES = 5;
+const MAX_CONTINUATIONS = 5;
 
 export function createClaudeProvider(apiKey: string): AiProvider {
   const client = new Anthropic({ apiKey });
   return {
     async respond(request, onText) {
-      const stream = client.beta.messages.stream(toClaudeRequest(request));
+      const claudeRequest = toClaudeRequest(request);
+      const content: BetaContentBlock[] = [];
       let textSoFar = "";
-      stream.on("text", (textDelta) => {
-        textSoFar += textDelta;
-        onText?.(textSoFar);
-      });
-      const message = await stream.finalMessage();
-      if (message.stop_reason === "refusal") {
-        throw new Error(
-          `Claude declined the request (${message.stop_details?.category ?? "no category"})`,
-        );
+      for (let continuation = 0; continuation <= MAX_CONTINUATIONS; continuation++) {
+        const stream = client.beta.messages.stream({
+          ...claudeRequest,
+          messages: [
+            ...claudeRequest.messages,
+            ...(content.length > 0
+              ? [{ role: "assistant" as const, content: content as BetaContentBlockParam[] }]
+              : []),
+          ],
+        });
+        stream.on("text", (textDelta) => {
+          textSoFar += textDelta;
+          onText?.(textSoFar);
+        });
+        const message = await stream.finalMessage();
+        if (message.stop_reason === "refusal") {
+          throw new Error(
+            `Claude declined the request (${message.stop_details?.category ?? "no category"})`,
+          );
+        }
+        if (message.stop_reason === "max_tokens") {
+          throw new Error("Claude's reply was cut off at the token limit");
+        }
+        content.push(...message.content);
+        if (message.stop_reason !== "pause_turn") break;
       }
-      if (message.stop_reason === "max_tokens") {
-        throw new Error("Claude's reply was cut off at the token limit");
-      }
-      return fromClaudeMessage(message);
+      return fromClaudeMessage({ content });
     },
   };
 }
@@ -42,7 +59,13 @@ export function toClaudeRequest(request: AiRequest): BetaMessageStreamParams {
     input_schema: tool.inputSchema,
     eager_input_streaming: true,
   }));
-  if (request.messages.some(hasUrl)) {
+  if (request.webSearch) {
+    const blocked_domains = request.webSearch.blockedDomains;
+    tools.push(
+      { type: "web_search_20260209", name: "web_search", max_uses: MAX_WEB_USES, blocked_domains },
+      { type: "web_fetch_20260209", name: "web_fetch", max_uses: MAX_WEB_USES, blocked_domains },
+    );
+  } else if (request.messages.some(hasUrl)) {
     tools.push({ type: "web_fetch_20260209", name: "web_fetch", max_uses: 3 });
   }
   return {

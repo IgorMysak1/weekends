@@ -1,0 +1,183 @@
+import { describe, expect, it } from "vitest";
+import { createGooglePlaces } from "./google-places.js";
+
+type SentRequest = { url: string; method: string; headers: Headers; body: unknown };
+
+function fakeGoogle(answer: unknown, status = 200) {
+  const sent: SentRequest[] = [];
+  const fetchPage: typeof fetch = async (input, init) => {
+    sent.push({
+      url: String(input),
+      method: init?.method ?? "GET",
+      headers: new Headers(init?.headers),
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    });
+    return Response.json(answer, { status });
+  };
+  return { sent, fetchPage };
+}
+
+const wednesdayNoonInPrague = () => new Date("2026-12-02T11:00:00Z");
+
+describe("Google Places client", () => {
+  it("searches nearby for food and drink Places only, closest first", async () => {
+    const google = fakeGoogle({
+      places: [
+        {
+          id: "ChIJcafe",
+          displayName: { text: "Café Louvre", languageCode: "cs" },
+          location: { latitude: 50.0815, longitude: 14.4185 },
+          addressComponents: [
+            { longText: "22", shortText: "22", types: ["street_number"] },
+            { longText: "Národní", shortText: "Národní", types: ["route"] },
+          ],
+        },
+        { id: "ChIJbare", displayName: { text: "Bare" }, location: { latitude: 1, longitude: 2 } },
+      ],
+    });
+    const places = createGooglePlaces("maps-key", { fetchPage: google.fetchPage });
+
+    const found = await places.nearby({
+      center: { latitude: 50.0814, longitude: 14.4186 },
+      radiusMeters: 25,
+      languageCode: "uk-UA",
+    });
+
+    expect(found).toEqual([
+      {
+        id: "ChIJcafe",
+        name: "Café Louvre",
+        street: "Národní",
+        location: { latitude: 50.0815, longitude: 14.4185 },
+      },
+      { id: "ChIJbare", name: "Bare", location: { latitude: 1, longitude: 2 } },
+    ]);
+    const [request] = google.sent;
+    expect(request?.url).toBe("https://places.googleapis.com/v1/places:searchNearby");
+    expect(request?.method).toBe("POST");
+    expect(request?.headers.get("X-Goog-Api-Key")).toBe("maps-key");
+    expect(request?.headers.get("X-Goog-FieldMask")).toBe(
+      "places.id,places.displayName,places.location,places.addressComponents",
+    );
+    expect(request?.body).toEqual({
+      includedTypes: [
+        "restaurant",
+        "cafe",
+        "coffee_shop",
+        "bar",
+        "pub",
+        "bakery",
+        "fast_food_restaurant",
+        "ice_cream_shop",
+        "tea_house",
+        "wine_bar",
+        "food_court",
+      ],
+      maxResultCount: 20,
+      rankPreference: "DISTANCE",
+      languageCode: "uk",
+      locationRestriction: {
+        circle: { center: { latitude: 50.0814, longitude: 14.4186 }, radius: 25 },
+      },
+    });
+  });
+
+  it("finds nothing when Google answers without places", async () => {
+    const google = fakeGoogle({});
+    const places = createGooglePlaces("maps-key", { fetchPage: google.fetchPage });
+
+    await expect(
+      places.nearby({
+        center: { latitude: 1, longitude: 2 },
+        radiusMeters: 50,
+        languageCode: null,
+      }),
+    ).resolves.toEqual([]);
+  });
+
+  it("reads a Place's details, with today's hours in the Place's own time zone", async () => {
+    const google = fakeGoogle({
+      id: "ChIJcafe",
+      displayName: { text: "Café Louvre" },
+      primaryTypeDisplayName: { text: "Café" },
+      shortFormattedAddress: "Národní 22, Praha 1",
+      addressComponents: [
+        { longText: "Národní", shortText: "Národní", types: ["route"] },
+        { longText: "Praha", shortText: "Praha", types: ["locality", "political"] },
+      ],
+      utcOffsetMinutes: 60,
+      currentOpeningHours: {
+        openNow: true,
+        weekdayDescriptions: [
+          "Monday: 8:00 AM – 11:30 PM",
+          "Tuesday: 8:00 AM – 11:30 PM",
+          "Wednesday: 9:00 AM – 10:00 PM",
+          "Thursday: 8:00 AM – 11:30 PM",
+          "Friday: 8:00 AM – 11:30 PM",
+          "Saturday: 9:00 AM – 11:30 PM",
+          "Sunday: Closed",
+        ],
+      },
+      internationalPhoneNumber: "+420 224 930 949",
+      websiteUri: "https://www.cafelouvre.cz/",
+    });
+    const places = createGooglePlaces("maps-key", {
+      fetchPage: google.fetchPage,
+      now: wednesdayNoonInPrague,
+    });
+
+    const details = await places.details("ChIJcafe", "en");
+
+    expect(details).toEqual({
+      id: "ChIJcafe",
+      name: "Café Louvre",
+      kind: "Café",
+      address: "Národní 22, Praha 1",
+      street: "Národní",
+      city: "Praha",
+      todayHours: "9:00 AM – 10:00 PM",
+      openNow: true,
+      phone: "+420 224 930 949",
+      website: "https://www.cafelouvre.cz/",
+    });
+    const [request] = google.sent;
+    expect(request?.url).toBe("https://places.googleapis.com/v1/places/ChIJcafe?languageCode=en");
+    expect(request?.headers.get("X-Goog-FieldMask")).toBe(
+      "id,displayName,primaryTypeDisplayName,shortFormattedAddress,addressComponents,utcOffsetMinutes,currentOpeningHours,nationalPhoneNumber,internationalPhoneNumber,websiteUri",
+    );
+  });
+
+  it("uses the day it already is at the Place, even when it's still yesterday in UTC", async () => {
+    const google = fakeGoogle({
+      id: "ChIJtokyo",
+      displayName: { text: "Kissa" },
+      utcOffsetMinutes: 540,
+      currentOpeningHours: {
+        weekdayDescriptions: ["Monday: 1", "Tuesday: 2", "Wednesday: 3", "Thursday: 4"],
+      },
+    });
+    const places = createGooglePlaces("maps-key", {
+      fetchPage: google.fetchPage,
+      now: () => new Date("2026-12-02T20:00:00Z"),
+    });
+
+    expect(await places.details("ChIJtokyo", null)).toEqual({
+      id: "ChIJtokyo",
+      name: "Kissa",
+      todayHours: "4",
+    });
+  });
+
+  it("fails with Google's status, never with the request", async () => {
+    const google = fakeGoogle({ error: { message: "API key not valid" } }, 400);
+    const places = createGooglePlaces("maps-key", { fetchPage: google.fetchPage });
+
+    await expect(
+      places.nearby({
+        center: { latitude: 50.0814, longitude: 14.4186 },
+        radiusMeters: 25,
+        languageCode: null,
+      }),
+    ).rejects.toThrow(/^Google Places answered 400: API key not valid$/);
+  });
+});

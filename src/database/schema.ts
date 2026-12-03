@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { ADVENTUROUSNESS_LEVELS, DIETS, type Drinks, SPICE_LEVELS } from "../food-profile.js";
 import type { Menu } from "../menu.js";
+import { PLACE_MENU_SOURCES } from "../places.js";
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -66,6 +67,7 @@ export const MENU_SESSION_STATUSES = ["active", "closed"] as const;
 
 export const menuSourceEnum = pgEnum("menu_source", MENU_SOURCES);
 export const menuSessionStatusEnum = pgEnum("menu_session_status", MENU_SESSION_STATUSES);
+export const placeMenuSourceEnum = pgEnum("place_menu_source", PLACE_MENU_SOURCES);
 
 export const menuSessions = pgTable(
   "menu_sessions",
@@ -79,6 +81,9 @@ export const menuSessions = pgTable(
     fileIds: text("file_ids").array().notNull().default([]),
     note: text("note"),
     mediaGroupId: text("media_group_id"),
+    googlePlaceId: text("google_place_id"),
+    menuSource: placeMenuSourceEnum("menu_source"),
+    sourceUrl: text("source_url"),
     menu: jsonb("menu").$type<Menu>(),
     pending: boolean("pending").notNull().default(false),
     status: menuSessionStatusEnum("status").notNull().default("active"),

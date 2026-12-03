@@ -2,9 +2,12 @@ import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import type { Database } from "./database/client.js";
 import { type MenuSession, menuSessions } from "./database/schema.js";
 import type { Menu } from "./menu.js";
+import type { PlaceMenuSource } from "./places.js";
+
+export type FoundOnline = { googlePlaceId: string; menuSource: PlaceMenuSource };
 
 export type NewMenu =
-  | { source: "url"; url: string; note?: string }
+  | { source: "url"; url: string; note?: string; foundOnline?: FoundOnline }
   | { source: "photos"; fileId: string; mediaGroupId?: string; note?: string };
 
 export async function saveMenu(
@@ -35,6 +38,9 @@ export async function saveMenu(
       note: menu.note ?? null,
       mediaGroupId,
       pending,
+      ...(menu.source === "url" && menu.foundOnline
+        ? { ...menu.foundOnline, sourceUrl: menu.url }
+        : {}),
     };
     const [session] = await (mediaGroupId === null
       ? transaction.insert(menuSessions).values(values).returning()

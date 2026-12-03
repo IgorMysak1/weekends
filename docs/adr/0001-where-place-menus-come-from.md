@@ -1,0 +1,3 @@
+# Where a Place's Menu comes from
+
+When the bot finds a Menu for a Place, it prefers the Place's own website or online menu, because Places update those first. A menu page counts only once it's confirmed to belong to this Place (or to its chain in the same city), not just to another Place with the same name. Photos from Google Maps are only a fallback, and the User is told they may be outdated. Delivery services such as Glovo or Bolt Food are never used: their prices are marked up and their items differ, so Recommendations built from them would be wrong. The bot remembers a Place's confirmed menu link but never the menu's content, so every Menu Session reads the menu fresh.

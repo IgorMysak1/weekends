@@ -1,0 +1,163 @@
+import type { AiProvider, AiTool } from "./ai-provider.js";
+import { isRecord, list } from "./ai-values.js";
+import { siteHost } from "./html.js";
+import { parseMenuUrl } from "./menu-received-tool.js";
+import { PLACE_MENU_SOURCES, type PlaceDetails, type PlaceMenuSource } from "./places.js";
+
+export const BLOCKED_MENU_DOMAINS = [
+  "glovoapp.com",
+  "wolt.com",
+  "bolt.eu",
+  "ubereats.com",
+  "deliveroo.com",
+  "deliveroo.co.uk",
+  "foodpanda.com",
+  "foodora.com",
+  "just-eat.com",
+  "just-eat.co.uk",
+  "justeat.com",
+  "takeaway.com",
+  "lieferando.de",
+  "thuisbezorgd.nl",
+  "pyszne.pl",
+  "doordash.com",
+  "grubhub.com",
+  "seamless.com",
+  "postmates.com",
+  "rappi.com",
+  "ifood.com.br",
+  "talabat.com",
+  "zomato.com",
+  "swiggy.com",
+  "grab.com",
+  "foodpanda.pk",
+  "damejidlo.cz",
+  "foodora.cz",
+  "rohlik.cz",
+  "raketa.ua",
+  "zakaz.ua",
+  "tripadvisor.com",
+  "yelp.com",
+  "restaurantguru.com",
+  "menu.am",
+];
+
+const MENU_MATCHES = ["street", "phone", "listed_link"] as const;
+
+export const MENU_FOUND_TOOL: AiTool = {
+  name: "menu_found",
+  description:
+    "Call this once you've found and checked the Place's menu page. The app reads the menu from it.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      url: { type: "string", description: "The menu page itself, as you opened it." },
+      belongsBy: {
+        type: "string",
+        enum: PLACE_MENU_SOURCES,
+        description:
+          "own_website: the page is on the Place's website. linked_from_website: the Place's website links to it. matching_page: elsewhere, but it shows the Place's name, its city and at least one of its matches. chain_website: the official menu of the chain the Place belongs to.",
+      },
+      matches: {
+        type: "array",
+        items: { type: "string", enum: MENU_MATCHES },
+        description:
+          "For matching_page: what on the page matches the Place: its street, its phone number, or a website or Instagram link that Google also lists.",
+      },
+      cityMatches: {
+        type: "boolean",
+        description:
+          "For matching_page and chain_website: true when the page is for the Place's city.",
+      },
+    },
+    required: ["url", "belongsBy"],
+  },
+};
+
+export const MENU_NOT_FOUND_TOOL: AiTool = {
+  name: "menu_not_found",
+  description: "Call this when no page you found passes the checks.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    properties: { reason: { type: "string", description: "A few words on why." } },
+  },
+};
+
+export type FoundMenu = { url: string; source: PlaceMenuSource };
+
+export async function findPlaceMenu({
+  ai,
+  place,
+}: {
+  ai: AiProvider;
+  place: PlaceDetails;
+}): Promise<FoundMenu | undefined> {
+  const response = await ai.respond({
+    system: SYSTEM_PROMPT,
+    messages: [{ role: "user", content: placeFacts(place) }],
+    tools: [MENU_FOUND_TOOL, MENU_NOT_FOUND_TOOL],
+    webSearch: { blockedDomains: BLOCKED_MENU_DOMAINS },
+  });
+  const call = response.toolCalls.find((toolCall) => toolCall.name === MENU_FOUND_TOOL.name);
+  return call ? verifiedMenu(call.input, place) : undefined;
+}
+
+function verifiedMenu(input: unknown, place: PlaceDetails): FoundMenu | undefined {
+  if (!isRecord(input)) return undefined;
+  const url = parseMenuUrl(input);
+  const source = PLACE_MENU_SOURCES.find((candidate) => candidate === input.belongsBy);
+  if (!url || !source || isBlockedMenuSite(url)) return undefined;
+  if (source === "own_website" && !(place.website && sameSite(url, place.website))) {
+    return undefined;
+  }
+  if ((source === "matching_page" || source === "chain_website") && input.cityMatches !== true) {
+    return undefined;
+  }
+  if (
+    source === "matching_page" &&
+    !list(input.matches).some((match) => MENU_MATCHES.some((known) => known === match))
+  ) {
+    return undefined;
+  }
+  return { url, source };
+}
+
+function isBlockedMenuSite(url: string): boolean {
+  const host = siteHost(url);
+  return BLOCKED_MENU_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
+
+function sameSite(url: string, website: string): boolean {
+  const host = siteHost(url);
+  const own = siteHost(website);
+  return host === own || host.endsWith(`.${own}`) || own.endsWith(`.${host}`);
+}
+
+function placeFacts(place: PlaceDetails): string {
+  const facts = [
+    ["Name", place.name],
+    ["Kind", place.kind],
+    ["Address", place.address],
+    ["Street", place.street],
+    ["City", place.city],
+    ["Phone", place.phone],
+    ["Website", place.website],
+  ].flatMap(([label, value]) => (value ? [`${label}: ${value}`] : []));
+  return ["Find the menu of this Place. Google lists it as:", ...facts].join("\n");
+}
+
+const SYSTEM_PROMPT = [
+  "You find a restaurant's, café's or bar's own menu on the web, so an app can read it.",
+  "Search the web, open the pages that look like the menu, and check that the menu really belongs to this Place, not to another Place with the same name.",
+  "",
+  "A menu page counts only if one of these is true:",
+  "- It's on the Place's own website (own_website), or the website links to it (linked_from_website), for example a QR-menu service.",
+  "- It shows the Place's name and is for the Place's city, and also shows at least one of: the Place's street, its phone number, or a website or Instagram link that Google also lists (matching_page).",
+  "- It's the official menu of the chain the Place belongs to, for the same city (chain_website). When the chain has a menu for this very branch, use that one instead.",
+  "",
+  "Never use delivery or ordering services (Glovo, Wolt, Bolt Food, Uber Eats, Foodpanda and the like) or review and aggregator sites (Tripadvisor, Yelp, Restaurant Guru and the like): their prices and items differ from the Place's.",
+  "Prefer the page with the full, current menu (food and drinks) over a single dish or an old PDF.",
+  "When you've found a page that counts, call menu_found. When none does, call menu_not_found. Write nothing else.",
+].join("\n");

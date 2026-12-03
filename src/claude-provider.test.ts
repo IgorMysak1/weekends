@@ -111,6 +111,32 @@ describe("toClaudeRequest", () => {
   });
 });
 
+describe("web search", () => {
+  it("lets Claude search and fetch the web, never on the blocked domains", () => {
+    const request: AiRequest = {
+      system: "",
+      tools: [tool],
+      messages: [{ role: "user", content: "Find the menu of Café Louvre." }],
+      webSearch: { blockedDomains: ["glovoapp.com", "wolt.com"] },
+    };
+
+    expect(toClaudeRequest(request).tools?.slice(1)).toEqual([
+      {
+        type: "web_search_20260209",
+        name: "web_search",
+        max_uses: 5,
+        blocked_domains: ["glovoapp.com", "wolt.com"],
+      },
+      {
+        type: "web_fetch_20260209",
+        name: "web_fetch",
+        max_uses: 5,
+        blocked_domains: ["glovoapp.com", "wolt.com"],
+      },
+    ]);
+  });
+});
+
 describe("fromClaudeMessage", () => {
   it("returns the text and the client tool calls, skipping thinking and server tool blocks", () => {
     const response = fromClaudeMessage({

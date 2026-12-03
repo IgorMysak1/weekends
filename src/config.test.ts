@@ -5,6 +5,7 @@ const pollingEnvironment = {
   BOT_TOKEN: "123:abc",
   DATABASE_URL: "postgres://localhost/weekends",
   ANTHROPIC_API_KEY: "anthropic-key",
+  GOOGLE_MAPS_API_KEY: "maps-key",
 };
 const webhookEnvironment = {
   ...pollingEnvironment,
@@ -20,6 +21,7 @@ describe("loadConfig", () => {
       botToken: "123:abc",
       databaseUrl: "postgres://localhost/weekends",
       anthropicApiKey: "anthropic-key",
+      googleMapsApiKey: "maps-key",
     });
   });
 
@@ -29,6 +31,7 @@ describe("loadConfig", () => {
       botToken: "123:abc",
       databaseUrl: "postgres://localhost/weekends",
       anthropicApiKey: "anthropic-key",
+      googleMapsApiKey: "maps-key",
       webhookSecret: "a_Secret-123",
       publicUrl: "https://weekends.up.railway.app",
       port: 8080,
@@ -59,9 +62,12 @@ describe("loadConfig", () => {
     });
   });
 
-  it.each(["BOT_TOKEN", "DATABASE_URL", "ANTHROPIC_API_KEY"])("requires %s", (name) => {
-    expect(() => loadConfig({ ...pollingEnvironment, [name]: undefined })).toThrow(name);
-  });
+  it.each(["BOT_TOKEN", "DATABASE_URL", "ANTHROPIC_API_KEY", "GOOGLE_MAPS_API_KEY"])(
+    "requires %s",
+    (name) => {
+      expect(() => loadConfig({ ...pollingEnvironment, [name]: undefined })).toThrow(name);
+    },
+  );
 
   it.each(["WEBHOOK_SECRET", "PUBLIC_URL"])("requires %s in webhook mode", (name) => {
     expect(() => loadConfig({ ...webhookEnvironment, [name]: "" })).toThrow(name);

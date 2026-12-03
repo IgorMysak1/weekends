@@ -1,5 +1,5 @@
-import { Bot, type Context, GrammyError, InlineKeyboard } from "grammy";
-import type { BotFullInfo } from "grammy/types";
+import { Bot, type Context, GrammyError, InlineKeyboard, Keyboard } from "grammy";
+import type { BotFullInfo, ReplyKeyboardRemove } from "grammy/types";
 import type { AiProvider, OnText } from "./ai-provider.js";
 import { type AlbumCollector, createAlbumCollector } from "./album-collector.js";
 import { type BackgroundTasks, createBackgroundTasks } from "./background-tasks.js";
@@ -9,7 +9,7 @@ import type { FoodProfile } from "./food-profile.js";
 import { profileFingerprint } from "./food-profile.js";
 import { findFoodProfile, isOnboardingFinished } from "./food-profile-store.js";
 import { foodProfileText } from "./food-profile-text.js";
-import { htmlToPlainText } from "./html.js";
+import { escapeHtml, htmlToPlainText, link } from "./html.js";
 import { MENU_VIEWS, type Menu, menuAsText, type MenuView } from "./menu.js";
 import { MENU_PAGE_DATA, pageKeyboard, summaryKeyboard } from "./menu-keyboard.js";
 import { fullMenuPages, recommendationPages } from "./menu-pages.js";
@@ -33,6 +33,9 @@ import {
   startOnboarding,
 } from "./onboarding.js";
 import { type FetchPage, readMenuSite } from "./menu-site.js";
+import { findPlaceMenu } from "./place-menu-search.js";
+import { PLACE_DATA, placeCard, placeList, searchNearby } from "./place-search.js";
+import type { PlacesClient } from "./places.js";
 import { createPublicFetch } from "./public-fetch.js";
 import { recommend } from "./recommendation.js";
 import { startReplyDraft } from "./reply-draft.js";
@@ -43,13 +46,25 @@ import { findOrCreateUser } from "./users.js";
 
 export type BotContext = Context & { user: User };
 
-type BotReply = { text: string; keyboard?: InlineKeyboard };
+type ReplyMarkup = InlineKeyboard | Keyboard | ReplyKeyboardRemove;
+
+type BotReply = { text: string; keyboard?: ReplyMarkup };
+
+const NO_KEYBOARD: ReplyKeyboardRemove = { remove_keyboard: true };
+
+function hereKeyboard(languageCode: string | null): Keyboard {
+  return new Keyboard()
+    .requestLocation(messagesFor(languageCode).places.hereButton)
+    .resized()
+    .persistent();
+}
 
 export type BotDependencies = {
   token: string;
   database: Database;
   botInfo?: BotFullInfo;
   ai: AiProvider;
+  places: PlacesClient;
   draftUpdateIntervalMilliseconds?: number;
   albums?: AlbumCollector;
   downloadFile?: DownloadFile;
@@ -66,6 +81,7 @@ export function createBot({
   database,
   botInfo,
   ai,
+  places,
   draftUpdateIntervalMilliseconds = DEFAULT_DRAFT_UPDATE_INTERVAL_MILLISECONDS,
   albums = createAlbumCollector(ALBUM_WAIT_MILLISECONDS),
   downloadFile,
@@ -154,7 +170,7 @@ export function createBot({
       console.error("Menu preparation failed", error),
     );
     return {
-      text: menuSummary(menu, profile, context.user.languageCode),
+      text: menuSummary(menu, profile, context.user.languageCode, session.sourceUrl),
       keyboard: summaryKeyboard(session.id, context.user.languageCode),
     };
   };
@@ -244,10 +260,13 @@ export function createBot({
   });
 
   bot.command("start", async (context) => {
+    const finished = await isOnboardingFinished(database, context.user.id);
     await replyHtml(
       context,
       messagesFor(context.user.languageCode).greeting(context.user.firstName),
+      finished ? { reply_markup: hereKeyboard(context.user.languageCode) } : {},
     );
+    if (finished) return;
     const questions = await startOnboarding(database, context.user, "/start");
     if (questions) await replyHtml(context, questions.text);
   });
@@ -275,7 +294,7 @@ export function createBot({
     const choice = context.match[1];
     if (choice === "confirm") {
       const questions = await restartOnboarding(database, context.user);
-      await replyHtml(context, messages.foodProfile.cleared);
+      await replyHtml(context, messages.foodProfile.cleared, { reply_markup: NO_KEYBOARD });
       await replyHtml(context, questions.text);
     } else if (choice === "cancel") {
       await replyHtml(context, messages.reset.kept);
@@ -300,6 +319,52 @@ export function createBot({
       return;
     }
     await showMenuPage(context, session, menu, view, Number(page));
+  });
+  bot.callbackQuery(PLACE_DATA, async (context) => {
+    await context.answerCallbackQuery();
+    await context.editMessageReplyMarkup().catch(() => {});
+    const [, distance, placeId] = context.match;
+    const languageCode = context.user.languageCode;
+    const messages = messagesFor(languageCode);
+    let place;
+    try {
+      place = await places.details(placeId ?? "", languageCode);
+    } catch (error) {
+      console.error("Place details failed", error instanceof Error ? error.message : error);
+      await replyHtml(context, messages.places.unavailable);
+      return;
+    }
+    await replyHtml(context, placeCard(place, Number(distance), languageCode));
+    const name = escapeHtml(place.name);
+    const status = await replyHtmlPart(context, messages.places.searchingMenu(name));
+    const updateStatus = (text: string) =>
+      context.api
+        .editMessageText(status.chat.id, status.message_id, text, { parse_mode: "HTML" })
+        .catch((error: unknown) => console.error("Could not update the status", error));
+    let found;
+    try {
+      found = await findPlaceMenu({ ai, place });
+    } catch (error) {
+      console.error("Menu search failed", error);
+      await updateStatus(messages.somethingWentWrong);
+      return;
+    }
+    if (!found) {
+      await updateStatus(messages.places.menuNotFound(name));
+      return;
+    }
+    await updateStatus(messages.places.menuFound(link(found.url)));
+    const session = await saveMenu(
+      database,
+      context.user.id,
+      {
+        source: "url",
+        url: found.url,
+        foundOnline: { googlePlaceId: place.id, menuSource: found.source },
+      },
+      { pending: !(await isOnboardingFinished(database, context.user.id)) },
+    );
+    await replyWithDraft(context, () => menuReply(context, session));
   });
   bot.callbackQuery(/^menu:/, async (context) => {
     await context.answerCallbackQuery();
@@ -331,6 +396,9 @@ export function createBot({
               : undefined,
           )
         : await answerDuringOnboarding(database, ai, context.user, text, onText);
+      if (!finished && !reply.menuUrl && (await isOnboardingFinished(database, context.user.id))) {
+        return { ...reply, keyboard: hereKeyboard(context.user.languageCode) };
+      }
       if (!reply.menuUrl) {
         const answer = await followUpReply(context, reply, activeSession, activeMenu);
         if (activeSession) {
@@ -386,6 +454,25 @@ export function createBot({
       note: context.message.caption,
     });
   });
+  bot.on("message:location", async (context) => {
+    const { latitude, longitude } = context.message.location;
+    const languageCode = context.user.languageCode;
+    const messages = messagesFor(languageCode).places;
+    let found;
+    try {
+      found = await searchNearby(places, { latitude, longitude }, languageCode);
+    } catch (error) {
+      console.error("Place Search failed", error instanceof Error ? error.message : error);
+      await replyHtml(context, messages.unavailable);
+      return;
+    }
+    if (found.length === 0) {
+      await replyHtml(context, messages.nothingNearby);
+      return;
+    }
+    const list = placeList(found, languageCode);
+    await replyHtml(context, list.text, { reply_markup: list.keyboard });
+  });
   bot.on("message", (context) =>
     replyHtml(context, messagesFor(context.user.languageCode).unsupportedMessageHint),
   );
@@ -395,7 +482,7 @@ export function createBot({
 async function replyHtml(
   context: BotContext,
   html: string,
-  { reply_markup }: { reply_markup?: InlineKeyboard } = {},
+  { reply_markup }: { reply_markup?: ReplyMarkup } = {},
 ) {
   const parts = splitMessage(html);
   for (const [index, part] of parts.entries()) {
@@ -403,7 +490,7 @@ async function replyHtml(
   }
 }
 
-async function replyHtmlPart(context: BotContext, html: string, reply_markup?: InlineKeyboard) {
+async function replyHtmlPart(context: BotContext, html: string, reply_markup?: ReplyMarkup) {
   try {
     return await context.reply(html, { parse_mode: "HTML", reply_markup });
   } catch (error) {

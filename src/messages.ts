@@ -63,6 +63,21 @@ type Translation = {
     mayContain: string;
     hasAvoidedFood: string;
     notes: { suits: string; greatToTry: string; special: string };
+    freshFrom: (link: string) => string;
+  };
+  places: {
+    hereButton: string;
+    foundOnStreet: (street: string) => string;
+    foundNearby: string;
+    nothingNearby: string;
+    unavailable: string;
+    distance: (meters: number) => string;
+    todayHours: (hours: string) => string;
+    openNow: string;
+    closedNow: string;
+    searchingMenu: (name: string) => string;
+    menuFound: (link: string) => string;
+    menuNotFound: (name: string) => string;
   };
   foodProfile: {
     heading: string;
@@ -182,6 +197,25 @@ const english: Translation = {
     mayContain: "May contain",
     hasAvoidedFood: "Has what you don't eat",
     notes: { suits: "Suits your taste", greatToTry: "Worth trying", special: "House special" },
+    freshFrom: (link) => `📗 Fresh menu from ${link}`,
+  },
+  places: {
+    hereButton: "📍 I'm here",
+    foundOnStreet: (street) =>
+      `📍 Near <b>${street}</b> I found these places. Which one are you at?`,
+    foundNearby: "📍 I found these places nearby. Which one are you at?",
+    nothingNearby:
+      "🤷 I couldn't find any café, bar or restaurant within 150 m of you. Send me the menu as a link or a photo instead 📸",
+    unavailable:
+      "😕 Sorry, I can't look up places right now. Send me a link to the menu or a photo of it 📸",
+    distance: (meters) => `${meters} m`,
+    todayHours: (hours) => `Today: ${hours}`,
+    openNow: "open now",
+    closedNow: "closed now",
+    searchingMenu: (name) => `🔎 Looking for the menu of <b>${name}</b> online…`,
+    menuFound: (link) => `📖 Found the menu on ${link}, reading it…`,
+    menuNotFound: (name) =>
+      `😕 I couldn't find the menu of <b>${name}</b> online. Could you send me a photo of it or a link? 📸`,
   },
   foodProfile: {
     heading: "👤 <b>Your Food Profile</b>",
@@ -315,6 +349,24 @@ const ukrainian: Translation = {
       greatToTry: "Варто спробувати",
       special: "Фірмова страва",
     },
+    freshFrom: (link) => `📗 Свіже меню з ${link}`,
+  },
+  places: {
+    hereButton: "📍 Я тут",
+    foundOnStreet: (street) => `📍 Біля <b>${street}</b> я знайшов такі заклади. У якому ти?`,
+    foundNearby: "📍 Поруч я знайшов такі заклади. У якому ти?",
+    nothingNearby:
+      "🤷 Я не знайшов жодного кафе, бару чи ресторану в межах 150 м від тебе. Надішли мені меню посиланням або фото 📸",
+    unavailable:
+      "😕 Вибач, зараз я не можу шукати заклади. Надішли мені посилання на меню або його фото 📸",
+    distance: (meters) => `${meters} м`,
+    todayHours: (hours) => `Сьогодні: ${hours}`,
+    openNow: "зараз відчинено",
+    closedNow: "зараз зачинено",
+    searchingMenu: (name) => `🔎 Шукаю меню <b>${name}</b> в інтернеті…`,
+    menuFound: (link) => `📖 Знайшов меню на ${link}, читаю…`,
+    menuNotFound: (name) =>
+      `😕 Я не знайшов меню <b>${name}</b> в інтернеті. Надішли мені, будь ласка, його фото або посилання 📸`,
   },
   foodProfile: {
     heading: "👤 <b>Твій харчовий профіль</b>",

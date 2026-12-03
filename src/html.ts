@@ -10,3 +10,15 @@ export function htmlToPlainText(html: string): string {
     .replaceAll("&quot;", '"')
     .replaceAll("&amp;", "&");
 }
+
+export function link(url: string): string {
+  return `<a href="${escapeHtml(url).replaceAll('"', "&quot;")}">${escapeHtml(siteHost(url) || url)}</a>`;
+}
+
+export function siteHost(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}

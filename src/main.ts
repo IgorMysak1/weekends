@@ -3,6 +3,7 @@ import { createClaudeProvider } from "./claude-provider.js";
 import { loadConfig } from "./config.js";
 import { closeDatabase, connectDatabase } from "./database/client.js";
 import { runMigrations } from "./database/migrate.js";
+import { createGooglePlaces } from "./google-places.js";
 import { createOpenAiTranscriber } from "./openai-transcriber.js";
 import { createWebhookServer, WEBHOOK_PATH } from "./webhook-server.js";
 
@@ -15,6 +16,7 @@ const bot = createBot({
   token: config.botToken,
   database,
   ai: createClaudeProvider(config.anthropicApiKey),
+  places: createGooglePlaces(config.googleMapsApiKey),
   transcriber: config.openaiApiKey ? createOpenAiTranscriber(config.openaiApiKey) : undefined,
 });
 bot.catch((error) =>

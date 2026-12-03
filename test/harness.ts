@@ -4,9 +4,11 @@ import { createAlbumCollector } from "../src/album-collector.js";
 import { createBackgroundTasks } from "../src/background-tasks.js";
 import { createBot } from "../src/bot.js";
 import type { Menu } from "../src/menu.js";
+import type { Coordinates, PlacesClient } from "../src/places.js";
 import type { Transcriber } from "../src/transcriber.js";
 import { testDatabase } from "./database.js";
 import { scriptedAi } from "./fake-ai.js";
+import { fakePlaces } from "./fake-places.js";
 
 type ApiCall = { method: string; payload: Record<string, unknown> };
 
@@ -21,7 +23,13 @@ export function createTestBot({
   ai = scriptedAi(),
   pages = {},
   transcriber,
-}: { ai?: AiProvider; pages?: Record<string, string>; transcriber?: Transcriber } = {}) {
+  places = fakePlaces(),
+}: {
+  ai?: AiProvider;
+  pages?: Record<string, string>;
+  transcriber?: Transcriber;
+  places?: PlacesClient;
+} = {}) {
   const calls: ApiCall[] = [];
   const fetchedPages: string[] = [];
   const albums = createAlbumCollector(ALBUM_WAIT_MILLISECONDS);
@@ -31,6 +39,7 @@ export function createTestBot({
     database: testDatabase(),
     botInfo,
     ai,
+    places,
     draftUpdateIntervalMilliseconds: 0,
     albums,
     menuPreparations,
@@ -158,6 +167,10 @@ export function voiceUpdate(from: Sender = ann, { fileId = "voice-file" } = {}) 
       voice: { file_id: fileId, file_unique_id: fileId, duration: 3, mime_type: "audio/ogg" },
     },
   };
+}
+
+export function locationUpdate(location: Coordinates, from: Sender = ann) {
+  return { message: { ...messageWithoutText(from), location } };
 }
 
 export function documentUpdate(

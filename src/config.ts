@@ -2,6 +2,7 @@ type SharedConfig = {
   botToken: string;
   databaseUrl: string;
   anthropicApiKey: string;
+  googleMapsApiKey: string;
   openaiApiKey?: string;
 };
 
@@ -18,11 +19,13 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): Config
   const botToken = requiredVariable(environment, "BOT_TOKEN");
   const databaseUrl = requiredVariable(environment, "DATABASE_URL");
   const anthropicApiKey = requiredVariable(environment, "ANTHROPIC_API_KEY");
+  const googleMapsApiKey = requiredVariable(environment, "GOOGLE_MAPS_API_KEY");
   const openaiApiKey = environment.OPENAI_API_KEY;
   const shared: SharedConfig = {
     botToken,
     databaseUrl,
     anthropicApiKey,
+    googleMapsApiKey,
     ...(openaiApiKey ? { openaiApiKey } : {}),
   };
   const mode = environment.UPDATE_MODE ?? "polling";

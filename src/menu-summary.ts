@@ -1,9 +1,14 @@
 import { drinksAlcohol, type FoodProfile } from "./food-profile.js";
-import { escapeHtml } from "./html.js";
+import { escapeHtml, link } from "./html.js";
 import { hasAllergens, itemsOf, type Menu, type MenuItem } from "./menu.js";
 import { messagesFor } from "./messages.js";
 
-export function menuSummary(menu: Menu, profile: FoodProfile, languageCode: string | null): string {
+export function menuSummary(
+  menu: Menu,
+  profile: FoodProfile,
+  languageCode: string | null,
+  sourceUrl?: string | null,
+): string {
   const messages = messagesFor(languageCode).menu;
   const food = itemsOf(menu, "food");
   const drinks = itemsOf(menu, "drinks");
@@ -48,6 +53,7 @@ export function menuSummary(menu: Menu, profile: FoodProfile, languageCode: stri
         : []),
     ].join("\n"),
     messages.summaryHint,
+    sourceUrl ? messages.freshFrom(link(sourceUrl)) : undefined,
   ]
     .filter(Boolean)
     .join("\n\n");

@@ -28,10 +28,24 @@ _Avoid_: Dislike, blacklist
 The conversation that fills in a **User**'s **Food Profile** until it's complete. Onboarding happens once per **User** and starts again after a reset.
 _Avoid_: Registration, signup, survey
 
+### Places
+
+**Place**:
+A restaurant, café, bar or any other spot where the **User** can eat or drink.
+_Avoid_: Restaurant (too narrow), venue
+
+**Place Search**:
+Finding the one **Place** the **User** means, either from where they are right now or from a name they type or say ("the menu of Lokál in Prague"). It ends when the **User** picks one of the **Places** found. Only then does the bot look for that **Place**'s **Menu**.
+_Avoid_: Check-in, geo search
+
+**Place Card**:
+The short facts about the **Place** the **User** picked: name, kind, address, distance, today's opening hours, phone, website and booking link when known. It's the first answer once a **Place Search** ends.
+_Avoid_: Place info, details
+
 ### Menus
 
 **Menu**:
-What a restaurant offers, as sent by the **User**: a link or photos.
+What a **Place** offers. The **User** sends it as a link or photos, or the bot finds it online after a **Place Search**.
 _Avoid_: Card, list
 
 **Menu Session**:
