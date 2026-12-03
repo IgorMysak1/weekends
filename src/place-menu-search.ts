@@ -2,7 +2,12 @@ import type { AiProvider, AiTool } from "./ai-provider.js";
 import { isRecord, list } from "./ai-values.js";
 import { siteHost } from "./html.js";
 import { parseMenuUrl } from "./menu-received-tool.js";
-import { PLACE_MENU_SOURCES, type PlaceDetails, type PlaceMenuSource } from "./places.js";
+import {
+  PLACE_MENU_SOURCES,
+  type PlaceDetails,
+  type PlaceMenuSource,
+  type RememberedMenuSource,
+} from "./places.js";
 
 export const BLOCKED_MENU_DOMAINS = [
   "glovoapp.com",
@@ -137,6 +142,21 @@ function verifiedMenu(input: unknown, place: PlaceDetails): FoundMenu | undefine
   if (source === "chain_website" && input.cityMatches !== true) return undefined;
   if (source === "matching_page" && !matchesPlace) return undefined;
   return { url: branchMenu(input.branchMenus, url, place) ?? url, source };
+}
+
+const MIN_NAME_LENGTH = 3;
+
+export function sentMenuSource(
+  url: string,
+  menuPlaceName: string | undefined,
+  place: { placeName: string; website: string | null },
+): RememberedMenuSource | undefined {
+  if (isBlockedMenuSite(url)) return undefined;
+  if (place.website && sameSite(url, place.website)) return "own_website";
+  const named = comparable(menuPlaceName ?? "");
+  const wanted = comparable(place.placeName);
+  if (named.length < MIN_NAME_LENGTH || wanted.length < MIN_NAME_LENGTH) return undefined;
+  return named.includes(wanted) || wanted.includes(named) ? "sent_by_user" : undefined;
 }
 
 function branchMenu(branchMenus: unknown, chainUrl: string, place: PlaceDetails) {

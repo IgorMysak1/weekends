@@ -13,7 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { ADVENTUROUSNESS_LEVELS, DIETS, type Drinks, SPICE_LEVELS } from "../food-profile.js";
 import type { Menu } from "../menu.js";
-import { PLACE_MENU_ORIGINS, type PlaceMenuSource } from "../places.js";
+import { PLACE_MENU_ORIGINS, type RememberedMenuSource } from "../places.js";
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -113,9 +113,21 @@ export const placeMenuLinks = pgTable("place_menu_links", {
   googlePlaceId: text("google_place_id").primaryKey(),
   placeName: text("place_name").notNull(),
   url: text("url").notNull(),
-  menuSource: placeMenuSourceEnum("menu_source").$type<PlaceMenuSource>().notNull(),
+  menuSource: placeMenuSourceEnum("menu_source").$type<RememberedMenuSource>().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export type PlaceMenuLink = typeof placeMenuLinks.$inferSelect;
+
+export const awaitedPlaceMenus = pgTable("awaited_place_menus", {
+  userId: integer("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  googlePlaceId: text("google_place_id").notNull(),
+  placeName: text("place_name").notNull(),
+  website: text("website"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type AwaitedPlaceMenu = typeof awaitedPlaceMenus.$inferSelect;

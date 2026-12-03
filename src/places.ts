@@ -76,4 +76,8 @@ export const PLACE_MENU_SOURCES = [
 
 export type PlaceMenuSource = (typeof PLACE_MENU_SOURCES)[number];
 
-export const PLACE_MENU_ORIGINS = [...PLACE_MENU_SOURCES, "google_maps_photos"] as const;
+export const REMEMBERED_MENU_SOURCES = [...PLACE_MENU_SOURCES, "sent_by_user"] as const;
+
+export type RememberedMenuSource = (typeof REMEMBERED_MENU_SOURCES)[number];
+
+export const PLACE_MENU_ORIGINS = [...REMEMBERED_MENU_SOURCES, "google_maps_photos"] as const;

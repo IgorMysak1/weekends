@@ -34,8 +34,14 @@ import {
 } from "./onboarding.js";
 import { type FetchPage, readMenuSite } from "./menu-site.js";
 import { MAX_MAPS_PHOTOS, pickMenuPhotos } from "./maps-menu-photos.js";
-import { findMenuLink, forgetMenuLink, rememberMenuLink } from "./place-menu-links.js";
-import { type FoundMenu, findPlaceMenu } from "./place-menu-search.js";
+import {
+  awaitMenuFor,
+  findMenuLink,
+  forgetMenuLink,
+  rememberMenuLink,
+  takeAwaitedMenu,
+} from "./place-menu-links.js";
+import { findPlaceMenu, sentMenuSource } from "./place-menu-search.js";
 import {
   areaAround,
   areaFrom,
@@ -52,7 +58,7 @@ import {
   type SearchArea,
   searchArea,
 } from "./place-search.js";
-import type { PlaceDetails, PlacesClient } from "./places.js";
+import type { PlaceDetails, PlacesClient, RememberedMenuSource } from "./places.js";
 import { createPublicFetch } from "./public-fetch.js";
 import { recommend } from "./recommendation.js";
 import { startReplyDraft } from "./reply-draft.js";
@@ -213,6 +219,19 @@ export function createBot({
     };
   };
 
+  const rememberSentLink = async (context: BotContext, session: MenuSession, menu: Menu) => {
+    const awaited = await takeAwaitedMenu(database, context.user.id);
+    if (!awaited || session.source !== "url" || !session.url) return;
+    const menuSource = sentMenuSource(session.url, menu.place.name, awaited);
+    if (!menuSource) return;
+    await rememberMenuLink(database, {
+      googlePlaceId: awaited.googlePlaceId,
+      placeName: awaited.placeName,
+      url: session.url,
+      menuSource,
+    });
+  };
+
   const readAndShowMenu = async (context: BotContext, session: MenuSession): Promise<BotReply> => {
     const profile = await findFoodProfile(database, context.user.id);
     const menu = await readSessionMenu(context, session, profile);
@@ -220,6 +239,7 @@ export function createBot({
     if (!menu) {
       return { text: session.source === "url" ? messages.unreadableLink : messages.unreadableFile };
     }
+    if (session.googlePlaceId === null) await rememberSentLink(context, session, menu);
     return showMenu(context, session, menu, profile);
   };
 
@@ -330,7 +350,7 @@ export function createBot({
     updateStatus: UpdateStatus,
   ): Promise<BotReply | undefined> => {
     const messages = messagesFor(context.user.languageCode).places;
-    const openLink = async ({ url, source }: FoundMenu) => {
+    const openLink = async ({ url, source }: { url: string; source: RememberedMenuSource }) => {
       await updateStatus(messages.menuFound(link(url)));
       const reply = await openFoundMenu(context, {
         source: "url",
@@ -404,6 +424,7 @@ export function createBot({
   const findMenuOnline = async (context: BotContext, place: PlaceDetails) => {
     const messages = messagesFor(context.user.languageCode);
     const name = escapeHtml(place.name);
+    await takeAwaitedMenu(database, context.user.id);
     const status = await replyHtmlPart(context, messages.places.searchingMenu(name));
     const updateStatus = (text: string) =>
       context.api
@@ -418,6 +439,7 @@ export function createBot({
       return;
     }
     if (!reply) {
+      await awaitMenuFor(database, context.user.id, place);
       await updateStatus(messages.places.menuNotFound(name));
       return;
     }

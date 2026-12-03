@@ -9,6 +9,7 @@ import {
   describesItems,
   findsMenu,
   findsNoMenu,
+  menuLink,
   menuUnreadable,
   picksMenuPhotos,
   readsMenu,
@@ -1084,5 +1085,129 @@ describe("Menus from photos on Google Maps", () => {
     await bot.settle();
 
     expect(places.photoRequests).toEqual([photoNames[2]]);
+  });
+});
+
+describe("Menu links Users send for a Place", () => {
+  const englishBob = { id: 43, first_name: "Bob", language_code: "en" };
+
+  async function bobsUserId() {
+    const bob = await findOrCreateUser(testDatabase(), { ...englishBob, is_bot: false });
+    await updateFoodProfile(testDatabase(), bob.id, completeProfile);
+    return bob.id;
+  }
+
+  it("remembers a link on the Place's own website, sent after the menu wasn't found", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    await bobsUserId();
+    const sentUrl = "https://www.cafelouvre.cz/jidelni-listek";
+    const { ai, bot } = louvreBot(
+      findsNoMenu(),
+      menuLink(sentUrl),
+      readsMenu(louvreMenu),
+      describesItems([]),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(textUpdate(sentUrl, englishAnn));
+    await bot.settle();
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishBob));
+    await bot.settle();
+
+    expect(ai.requests.slice(4).map((request) => request.webSearch)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    expect(ai.requests[4]?.messages[0]?.content).toContainEqual({ type: "url", url: sentUrl });
+    expect(await findMenuLink(testDatabase(), "cafe-1")).toMatchObject({
+      url: sentUrl,
+      menuSource: "own_website",
+    });
+  });
+
+  it("remembers a link elsewhere whose menu names the Place", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const sentUrl = "https://qr-menus.example.com/louvre";
+    const { bot } = louvreBot(
+      findsNoMenu(),
+      menuLink(sentUrl),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(textUpdate(sentUrl, englishAnn));
+    await bot.settle();
+
+    expect(await findMenuLink(testDatabase(), "cafe-1")).toMatchObject({
+      url: sentUrl,
+      menuSource: "sent_by_user",
+    });
+  });
+
+  it.each([
+    [
+      "a menu of another Place",
+      "https://qr-menus.example.com/slavia",
+      { ...louvreMenu, place: { name: "Café Slavia", kind: "café" } },
+    ],
+    [
+      "a menu that names no Place",
+      "https://qr-menus.example.com/menu",
+      { ...louvreMenu, place: {} },
+    ],
+    ["a delivery service", "https://glovoapp.com/cz/en/prague/cafe-louvre", louvreMenu],
+  ])("reads but never remembers %s", async (_name, sentUrl, menu) => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { bot } = louvreBot(
+      findsNoMenu(),
+      menuLink(sentUrl),
+      readsMenu(menu),
+      describesItems([]),
+    );
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(textUpdate(sentUrl, englishAnn));
+    await bot.settle();
+
+    expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
+      url: sentUrl,
+    });
+    expect(await findMenuLink(testDatabase(), "cafe-1")).toBeUndefined();
+  });
+
+  it("remembers nothing for a link sent without a Place Search before it", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { bot } = louvreBot(menuLink(louvreMenuUrl), readsMenu(louvreMenu), describesItems([]));
+
+    await bot.sendUpdate(textUpdate(louvreMenuUrl, englishAnn));
+    await bot.settle();
+
+    expect(await testDatabase().execute(sql`select * from place_menu_links`)).toEqual([]);
+  });
+
+  it("remembers only for the Place waiting for its menu, once", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const firstUrl = "https://www.cafelouvre.cz/jidelni-listek";
+    const secondUrl = "https://www.cafelouvre.cz/napoje";
+    const { bot } = louvreBot(
+      findsNoMenu(),
+      menuLink(firstUrl),
+      readsMenu(louvreMenu),
+      describesItems([]),
+      menuLink(secondUrl),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(textUpdate(firstUrl, englishAnn));
+    await bot.settle();
+    await bot.sendUpdate(textUpdate(secondUrl, englishAnn));
+    await bot.settle();
+
+    expect(await findMenuLink(testDatabase(), "cafe-1")).toMatchObject({ url: firstUrl });
   });
 });
