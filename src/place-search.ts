@@ -172,8 +172,15 @@ export function placeCard(
     `📍 <b>${escapeHtml(place.name)}</b>`,
     about,
     ...(hours ? [`🕒 ${hours}`] : []),
-    ...(place.phone ? [`📞 ${escapeHtml(place.phone.replaceAll(/[\s()-]/g, ""))}`] : []),
+    ...(place.phone ? [`📞 ${escapeHtml(callablePhone(place.phone))}`] : []),
     ...(place.website ? [`🌐 ${link(place.website)}`] : []),
     ...(place.googleMapsUrl ? [`🗺 ${link(place.googleMapsUrl, messages.googleMaps)}`] : []),
   ].join("\n");
+}
+
+function callablePhone(phone: string): string {
+  return phone
+    .replaceAll(/[()]/g, "")
+    .trim()
+    .replaceAll(/[\s-]+/g, "-");
 }

@@ -68,7 +68,7 @@ const louvreCard = [
   "📍 <b>Café Louvre</b>",
   "Café · Národní 22, Praha 1 · 12 m",
   "🕒 Today: 9:00 AM – 10:00 PM · open now",
-  "📞 +420224930949",
+  "📞 +420-224-930-949",
   '🌐 <a href="https://www.cafelouvre.cz/">cafelouvre.cz</a>',
   '🗺 <a href="https://maps.google.com/?cid=123">Google Maps</a>',
 ].join("\n");
@@ -396,7 +396,7 @@ describe("Picking a Place", () => {
     });
   });
 
-  it("says a Place open around the clock is open all day, without a phone number's spaces", async () => {
+  it("says a Place open around the clock is open all day, with a phone number Telegram can call", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const allDay = {
       id: "cafe-1",
@@ -413,7 +413,7 @@ describe("Picking a Place", () => {
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
 
     expect(sentTexts(bot)[0]).toBe(
-      ["📍 <b>eMuffin</b>", "12 m", "🕒 Open around the clock", "📞 +420737237675"].join("\n"),
+      ["📍 <b>eMuffin</b>", "12 m", "🕒 Open around the clock", "📞 +420-737-237-675"].join("\n"),
     );
   });
 
