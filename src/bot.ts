@@ -183,7 +183,10 @@ export function createBot({
       console.error("Menu preparation failed", error),
     );
     return {
-      text: menuSummary(menu, profile, context.user.languageCode, session.sourceUrl),
+      text: menuSummary(menu, profile, context.user.languageCode, {
+        sourceUrl: session.sourceUrl,
+        placeShown: session.googlePlaceId !== null,
+      }),
       keyboard: summaryKeyboard(session.id, context.user.languageCode),
     };
   };
@@ -307,7 +310,24 @@ export function createBot({
       },
       { pending: !(await isOnboardingFinished(database, context.user.id)) },
     );
-    await replyWithDraft(context, () => menuReply(context, session));
+    const reply: BotReply = await menuReply(context, session).catch((error: unknown) => {
+      console.error("AI turn failed", error);
+      return { text: messages.somethingWentWrong };
+    });
+    const keyboard = reply.keyboard instanceof InlineKeyboard ? reply.keyboard : undefined;
+    if (reply.keyboard && !keyboard) {
+      await replyHtml(context, reply.text, { reply_markup: reply.keyboard });
+      return;
+    }
+    await context.api
+      .editMessageText(status.chat.id, status.message_id, reply.text, {
+        parse_mode: "HTML",
+        reply_markup: keyboard,
+      })
+      .catch(async (error: unknown) => {
+        console.error("Could not turn the status into the answer", error);
+        await replyHtml(context, reply.text, { reply_markup: reply.keyboard });
+      });
   };
 
   bot.use(async (context, next) => {
@@ -391,6 +411,7 @@ export function createBot({
     if (!place) return;
     await replyHtml(context, placeCard(place, area, languageCode), {
       reply_markup: otherPlacesKeyboard(area, languageCode),
+      noLinkPreview: true,
     });
     if (place.openNow === false) {
       await replyHtml(
@@ -527,20 +548,34 @@ export function createBot({
 async function replyHtml(
   context: BotContext,
   html: string,
-  { reply_markup }: { reply_markup?: ReplyMarkup } = {},
+  {
+    reply_markup,
+    noLinkPreview = false,
+  }: { reply_markup?: ReplyMarkup; noLinkPreview?: boolean } = {},
 ) {
   const parts = splitMessage(html);
   for (const [index, part] of parts.entries()) {
-    await replyHtmlPart(context, part, index === parts.length - 1 ? reply_markup : undefined);
+    await replyHtmlPart(
+      context,
+      part,
+      index === parts.length - 1 ? reply_markup : undefined,
+      noLinkPreview,
+    );
   }
 }
 
-async function replyHtmlPart(context: BotContext, html: string, reply_markup?: ReplyMarkup) {
+async function replyHtmlPart(
+  context: BotContext,
+  html: string,
+  reply_markup?: ReplyMarkup,
+  noLinkPreview = false,
+) {
+  const link_preview_options = noLinkPreview ? { is_disabled: true } : undefined;
   try {
-    return await context.reply(html, { parse_mode: "HTML", reply_markup });
+    return await context.reply(html, { parse_mode: "HTML", reply_markup, link_preview_options });
   } catch (error) {
     if (!(error instanceof GrammyError) || error.error_code !== 400) throw error;
     console.error("Telegram rejected the HTML, sending plain text instead", error.description);
-    return context.reply(htmlToPlainText(html), { reply_markup });
+    return context.reply(htmlToPlainText(html), { reply_markup, link_preview_options });
   }
 }

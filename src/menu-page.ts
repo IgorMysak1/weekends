@@ -162,6 +162,7 @@ function tabLists(value: unknown): TabEntry[][] {
 
 function tabEntry(value: unknown): TabEntry | undefined {
   if (!isRecord(value) || value.price !== undefined || value.offers !== undefined) return undefined;
+  if (value.address !== undefined || value.telephone !== undefined) return undefined;
   const name = text(value.name) ?? text(value.title);
   const slug = SLUG_KEYS.map((key) => text(value[key])).find(Boolean);
   return name && slug ? { name, slug } : undefined;

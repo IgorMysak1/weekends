@@ -121,6 +121,7 @@ describe("Google Places client", () => {
       },
       internationalPhoneNumber: "+420 224 930 949",
       websiteUri: "https://www.cafelouvre.cz/",
+      googleMapsUri: "https://maps.google.com/?cid=123",
     });
     const places = createGooglePlaces("maps-key", {
       fetchPage: google.fetchPage,
@@ -141,11 +142,12 @@ describe("Google Places client", () => {
       openNow: true,
       phone: "+420 224 930 949",
       website: "https://www.cafelouvre.cz/",
+      googleMapsUrl: "https://maps.google.com/?cid=123",
     });
     const [request] = google.sent;
     expect(request?.url).toBe("https://places.googleapis.com/v1/places/ChIJcafe?languageCode=en");
     expect(request?.headers.get("X-Goog-FieldMask")).toBe(
-      "id,displayName,primaryTypeDisplayName,shortFormattedAddress,location,addressComponents,utcOffsetMinutes,currentOpeningHours,nationalPhoneNumber,internationalPhoneNumber,websiteUri",
+      "id,displayName,primaryTypeDisplayName,shortFormattedAddress,location,addressComponents,utcOffsetMinutes,currentOpeningHours,nationalPhoneNumber,internationalPhoneNumber,websiteUri,googleMapsUri",
     );
   });
 
@@ -167,6 +169,38 @@ describe("Google Places client", () => {
       id: "ChIJtokyo",
       name: "Kissa",
       todayHours: "4",
+    });
+  });
+
+  it("knows a Place open around the clock", async () => {
+    const google = fakeGoogle({
+      id: "ChIJmuffin",
+      displayName: { text: "eMuffin" },
+      utcOffsetMinutes: 60,
+      currentOpeningHours: {
+        openNow: true,
+        periods: [
+          {
+            open: { day: 3, hour: 0, minute: 0, truncated: true },
+            close: { day: 2, hour: 23, minute: 59, truncated: true },
+          },
+        ],
+        weekdayDescriptions: [
+          "Monday: Open 24 hours",
+          "Tuesday: Open 24 hours",
+          "Wednesday: Open 24 hours",
+        ],
+      },
+    });
+    const places = createGooglePlaces("maps-key", {
+      fetchPage: google.fetchPage,
+      now: wednesdayNoonInPrague,
+    });
+
+    expect(await places.details("ChIJmuffin", "en")).toMatchObject({
+      todayHours: "Open 24 hours",
+      openAllDay: true,
+      openNow: true,
     });
   });
 

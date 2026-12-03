@@ -11,8 +11,8 @@ export function htmlToPlainText(html: string): string {
     .replaceAll("&amp;", "&");
 }
 
-export function link(url: string): string {
-  return `<a href="${escapeHtml(url).replaceAll('"', "&quot;")}">${escapeHtml(siteHost(url) || url)}</a>`;
+export function link(url: string, text = siteHost(url) || url): string {
+  return `<a href="${escapeHtml(url).replaceAll('"', "&quot;")}">${escapeHtml(text)}</a>`;
 }
 
 export function siteHost(url: string): string {

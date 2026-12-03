@@ -61,14 +61,16 @@ const louvre = {
   openNow: true,
   phone: "+420 224 930 949",
   website: "https://www.cafelouvre.cz/",
+  googleMapsUrl: "https://maps.google.com/?cid=123",
 };
 
 const louvreCard = [
   "📍 <b>Café Louvre</b>",
   "Café · Národní 22, Praha 1 · 12 m",
   "🕒 Today: 9:00 AM – 10:00 PM · open now",
-  "📞 +420 224 930 949",
+  "📞 +420224930949",
   '🌐 <a href="https://www.cafelouvre.cz/">cafelouvre.cz</a>',
+  '🗺 <a href="https://maps.google.com/?cid=123">Google Maps</a>',
 ].join("\n");
 
 const louvreMenuUrl = "https://www.cafelouvre.cz/menu";
@@ -86,8 +88,6 @@ const louvreMenu = {
 };
 
 const louvreSummary = [
-  "📍 Café: <b>Café Louvre</b> · Czech",
-  "",
   "On the menu:",
   "• 1 dish (1 suits you)",
   "• 1 drink",
@@ -122,7 +122,7 @@ function buttonData(bot: ReturnType<typeof createTestBot>) {
 }
 
 describe("Place Search from a location", () => {
-  it("lists the Places nearby as name-only buttons under one message naming the street", async () => {
+  it("lists the Places nearby, nearest first, with distances, under one message naming the street", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const places = fakePlaces({
       nearby: {
@@ -141,11 +141,11 @@ describe("Place Search from a location", () => {
       },
     ]);
     expect(sentTexts(bot)).toEqual([
-      "📍 Near <b>Karlova</b> I found these places. Which one are you at?",
+      "📍 You're on <b>Karlova</b>. I found these places 👇 Which one are you at?",
     ]);
     expect(buttonData(bot)).toEqual([
-      ["Café Louvre", `place:${nearHere}:cafe-1`],
-      ["U Zlatého tygra", `place:${nearHere}:bar-1`],
+      ["Café Louvre · 12 m", `place:${nearHere}:cafe-1`],
+      ["U Zlatého tygra · 20 m", `place:${nearHere}:bar-1`],
     ]);
   });
 
@@ -157,7 +157,7 @@ describe("Place Search from a location", () => {
     await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
 
     expect(places.searches.map((search) => search.radiusMeters)).toEqual([25, 50, 150]);
-    expect(buttonData(bot)).toEqual([["Lokál", `place:${nearHere}:pub-1`]]);
+    expect(buttonData(bot)).toEqual([["Lokál · 120 m", `place:${nearHere}:pub-1`]]);
   });
 
   it("says plainly when nothing is found within 150 m and offers to look within 500 m or 1 km", async () => {
@@ -238,7 +238,7 @@ describe("Place Search from a location", () => {
     expect(buttonData(bot)).toEqual([]);
   });
 
-  it("shows the distance on buttons whose names would otherwise be the same", async () => {
+  it("sorts Places by distance, even ones with the same name", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const places = fakePlaces({
       nearby: {
@@ -255,7 +255,7 @@ describe("Place Search from a location", () => {
 
     expect(buttonData(bot)).toEqual([
       ["Costa Coffee · 8 m", `place:${nearHere}:costa-near`],
-      ["Lokál", `place:${nearHere}:lokal`],
+      ["Lokál · 15 m", `place:${nearHere}:lokal`],
       ["Costa Coffee · 22 m", `place:${nearHere}:costa-far`],
     ]);
   });
@@ -330,7 +330,7 @@ describe("Picking a Place", () => {
 
     await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
 
-    expect(buttonData(bot)).toEqual([["Café Louvre", `place:${nearHere}:cafe-1`]]);
+    expect(buttonData(bot)).toEqual([["Café Louvre · 12 m", `place:${nearHere}:cafe-1`]]);
     expect(places.detailRequests).toEqual([]);
     expect(ai.requests).toEqual([]);
   });
@@ -349,15 +349,21 @@ describe("Picking a Place", () => {
     expect(sentTexts(bot)).toEqual([
       louvreCard,
       "🔎 Looking for the menu of <b>Café Louvre</b> online…",
-      louvreSummary,
     ]);
     const card = bot.calls.find((call) => call.payload.text === louvreCard);
     expect(buttonsOf(card).map((button) => [button.text, button.callback_data])).toEqual([
       ["↩️ Other places", `places:${nearHere}`],
     ]);
+    expect(card?.payload.link_preview_options).toEqual({ is_disabled: true });
     expect(bot.calls.map((call) => call.method)).not.toContain("editMessageReplyMarkup");
     expect(editedTexts(bot)).toEqual([
       '📖 Found the menu on <a href="https://www.cafelouvre.cz/menu">cafelouvre.cz</a>, reading it…',
+      louvreSummary,
+    ]);
+    const summary = bot.calls.filter((call) => call.method === "editMessageText").at(-1);
+    expect(buttonsOf(summary).map((button) => button.text)).toEqual([
+      "📋 Show full menu",
+      "✨ What suits me",
     ]);
     const search = ai.requests[0];
     expect(search?.webSearch?.blockedDomains).toEqual(
@@ -388,6 +394,27 @@ describe("Picking a Place", () => {
       sourceUrl: louvreMenuUrl,
       pending: false,
     });
+  });
+
+  it("says a Place open around the clock is open all day, without a phone number's spaces", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const allDay = {
+      id: "cafe-1",
+      name: "eMuffin",
+      location: louvre.location,
+      todayHours: "Open 24 hours",
+      openAllDay: true,
+      openNow: true,
+      phone: "+420 737 237 675",
+    };
+    const ai = scriptedAi(findsNoMenu());
+    const bot = createTestBot({ ai, places: fakePlaces({ details: { "cafe-1": allDay } }) });
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+
+    expect(sentTexts(bot)[0]).toBe(
+      ["📍 <b>eMuffin</b>", "12 m", "🕒 Open around the clock", "📞 +420737237675"].join("\n"),
+    );
   });
 
   it("stops at a closed Place and asks whether to look for its menu anyway or pick another", async () => {
@@ -423,10 +450,8 @@ describe("Picking a Place", () => {
     await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
 
-    expect(sentTexts(bot)).toEqual([
-      "🔎 Looking for the menu of <b>Café Louvre</b> online…",
-      louvreSummary,
-    ]);
+    expect(sentTexts(bot)).toEqual(["🔎 Looking for the menu of <b>Café Louvre</b> online…"]);
+    expect(editedTexts(bot).at(-1)).toBe(louvreSummary);
   });
 
   it("shows the Places found again when the User wants another one", async () => {
@@ -436,9 +461,55 @@ describe("Picking a Place", () => {
     await bot.sendUpdate(buttonTapUpdate(`places:${nearHere}`, englishAnn));
 
     expect(sentTexts(bot)).toEqual([
-      "📍 Near <b>Karlova</b> I found these places. Which one are you at?",
+      "📍 You're on <b>Karlova</b>. I found these places 👇 Which one are you at?",
     ]);
-    expect(buttonData(bot)).toEqual([["Café Louvre", louvreTap]]);
+    expect(buttonData(bot)).toEqual([["Café Louvre · 12 m", louvreTap]]);
+  });
+
+  it("accepts the Place's own site when Google lists no website but the site matches the Place", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { website: _website, ...withoutWebsite } = louvre;
+    const ai = scriptedAi(
+      findsMenu({
+        url: "https://www.louvre-cafe.cz/",
+        belongsBy: "own_website",
+        matches: ["street"],
+        cityMatches: true,
+      }),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
+    const bot = createTestBot({
+      ai,
+      places: fakePlaces({ details: { "cafe-1": withoutWebsite } }),
+    });
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.settle();
+
+    expect(ai.requests[0]?.messages[0]?.content).toEqual(
+      expect.stringContaining("Website: none listed by Google"),
+    );
+    expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
+      url: "https://www.louvre-cafe.cz/",
+      menuSource: "own_website",
+    });
+  });
+
+  it("doesn't take a site's word that it's the Place's own when Google lists no website and nothing matches", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { website: _website, ...withoutWebsite } = louvre;
+    const ai = scriptedAi(
+      findsMenu({ url: "https://www.louvre-cafe.cz/", belongsBy: "own_website" }),
+    );
+    const bot = createTestBot({
+      ai,
+      places: fakePlaces({ details: { "cafe-1": withoutWebsite } }),
+    });
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+
+    expect(editedTexts(bot)).toEqual([expect.stringContaining("I couldn't find the menu")]);
   });
 
   it("says honestly when it can't find the menu, asks for a photo or a link and starts no Menu Session", async () => {
@@ -657,7 +728,7 @@ describe("Place Search during Onboarding", () => {
     await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
 
-    expect(sentTexts(bot).at(-1)).toMatch(/Got your menu![\s\S]*\n\n.*drink/);
+    expect(editedTexts(bot).at(-1)).toMatch(/Got your menu![\s\S]*\n\n.*drink/);
     expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
       url: louvreMenuUrl,
       pending: true,

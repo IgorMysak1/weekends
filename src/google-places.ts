@@ -22,6 +22,7 @@ const DETAIL_FIELDS = [
   "nationalPhoneNumber",
   "internationalPhoneNumber",
   "websiteUri",
+  "googleMapsUri",
 ];
 const MILLISECONDS_PER_MINUTE = 60_000;
 
@@ -33,10 +34,15 @@ type GooglePlace = {
   location?: Coordinates;
   addressComponents?: { longText?: string; types?: string[] }[];
   utcOffsetMinutes?: number;
-  currentOpeningHours?: { openNow?: boolean; weekdayDescriptions?: string[] };
+  currentOpeningHours?: {
+    openNow?: boolean;
+    periods?: { open?: { truncated?: boolean }; close?: { truncated?: boolean } }[];
+    weekdayDescriptions?: string[];
+  };
   nationalPhoneNumber?: string;
   internationalPhoneNumber?: string;
   websiteUri?: string;
+  googleMapsUri?: string;
 };
 
 export function createGooglePlaces(
@@ -125,9 +131,11 @@ function placeDetails(place: GooglePlace, placeId: string, now: Date): PlaceDeta
     street: component(place, "route"),
     city: component(place, "locality") ?? component(place, "postal_town"),
     todayHours: todayHours(place, now),
+    openAllDay: isOpenAllDay(place) ? true : undefined,
     openNow: place.currentOpeningHours?.openNow,
     phone: place.internationalPhoneNumber ?? place.nationalPhoneNumber,
     website: place.websiteUri,
+    googleMapsUrl: place.googleMapsUri,
   };
   return {
     id: place.id ?? placeId,
@@ -145,6 +153,12 @@ function todayHours(place: GooglePlace, now: Date): string | undefined {
   if (!description) return undefined;
   const separator = description.indexOf(": ");
   return separator === -1 ? description : description.slice(separator + 2);
+}
+
+function isOpenAllDay(place: GooglePlace): boolean {
+  const [period, ...others] = place.currentOpeningHours?.periods ?? [];
+  if (!period?.open || others.length > 0) return false;
+  return !period.close || (period.open.truncated === true && period.close.truncated === true);
 }
 
 function component(place: GooglePlace, type: string): string | undefined {

@@ -63,12 +63,12 @@ export const MENU_FOUND_TOOL: AiTool = {
         type: "array",
         items: { type: "string", enum: MENU_MATCHES },
         description:
-          "For matching_page: what on the page matches the Place: its street, its phone number, or a website or Instagram link that Google also lists.",
+          "For matching_page, and own_website when Google lists no website: what on the page matches the Place: its street, its phone number, or a website or Instagram link that Google also lists.",
       },
       cityMatches: {
         type: "boolean",
         description:
-          "For matching_page and chain_website: true when the page is for the Place's city.",
+          "For matching_page, chain_website, and own_website when Google lists no website: true when the page is for the Place's city.",
       },
     },
     required: ["url", "belongsBy"],
@@ -109,18 +109,17 @@ function verifiedMenu(input: unknown, place: PlaceDetails): FoundMenu | undefine
   const url = parseMenuUrl(input);
   const source = PLACE_MENU_SOURCES.find((candidate) => candidate === input.belongsBy);
   if (!url || !source || isBlockedMenuSite(url)) return undefined;
-  if (source === "own_website" && !(place.website && sameSite(url, place.website))) {
-    return undefined;
+  const matchesPlace =
+    input.cityMatches === true &&
+    list(input.matches).some((match) => MENU_MATCHES.some((known) => known === match));
+  if (source === "own_website") {
+    const onListedSite = place.website !== undefined && sameSite(url, place.website);
+    return onListedSite || (place.website === undefined && matchesPlace)
+      ? { url, source }
+      : undefined;
   }
-  if ((source === "matching_page" || source === "chain_website") && input.cityMatches !== true) {
-    return undefined;
-  }
-  if (
-    source === "matching_page" &&
-    !list(input.matches).some((match) => MENU_MATCHES.some((known) => known === match))
-  ) {
-    return undefined;
-  }
+  if (source === "chain_website" && input.cityMatches !== true) return undefined;
+  if (source === "matching_page" && !matchesPlace) return undefined;
   return { url, source };
 }
 
@@ -143,7 +142,7 @@ function placeFacts(place: PlaceDetails): string {
     ["Street", place.street],
     ["City", place.city],
     ["Phone", place.phone],
-    ["Website", place.website],
+    ["Website", place.website ?? "none listed by Google"],
   ].flatMap(([label, value]) => (value ? [`${label}: ${value}`] : []));
   return ["Find the menu of this Place. Google lists it as:", ...facts].join("\n");
 }
@@ -153,11 +152,12 @@ const SYSTEM_PROMPT = [
   "Search the web, open the pages that look like the menu, and check that the menu really belongs to this Place, not to another Place with the same name.",
   "",
   "A menu page counts only if one of these is true:",
-  "- It's on the Place's own website (own_website), or the website links to it (linked_from_website), for example a QR-menu service.",
+  "- It's on the Place's own website (own_website), or the website links to it (linked_from_website), for example a QR-menu service. When Google lists no website, a site that is clearly the Place's own still counts as own_website, but only if it shows the Place's city and its street or phone number: give those in matches and cityMatches.",
   "- It shows the Place's name and is for the Place's city, and also shows at least one of: the Place's street, its phone number, or a website or Instagram link that Google also lists (matching_page).",
   "- It's the official menu of the chain the Place belongs to, for the same city (chain_website). When the chain has a menu for this very branch, use that one instead.",
   "",
   "Never use delivery or ordering services (Glovo, Wolt, Bolt Food, Uber Eats, Foodpanda and the like) or review and aggregator sites (Tripadvisor, Yelp, Restaurant Guru and the like): their prices and items differ from the Place's.",
+  "Menus are often a few clicks deep: behind a Menu link in the navigation or burger menu, or split into tabs per category. Open those links and give the page that holds the menu itself, not the home page, unless the menu is on the home page.",
   "Prefer the page with the full, current menu (food and drinks) over a single dish or an old PDF.",
   "When you've found a page that counts, call menu_found. When none does, call menu_not_found. Write nothing else.",
 ].join("\n");

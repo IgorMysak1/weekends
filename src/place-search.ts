@@ -74,21 +74,14 @@ export function placeList(
   languageCode: string | null,
 ): { text: string; keyboard: InlineKeyboard } {
   const messages = messagesFor(languageCode).places;
-  const further = area.radiusMeters > 150;
   const keyboard = new InlineKeyboard();
   for (const place of found) {
     const data = `place:${areaData(area)}:${place.id}`;
     if (Buffer.byteLength(data) > MAX_CALLBACK_DATA_BYTES) continue;
-    const sharesName = found.some(
-      (other) => other !== place && other.name.toLowerCase() === place.name.toLowerCase(),
-    );
-    const label =
-      further || sharesName
-        ? `${place.name} · ${messages.distance(place.distanceMeters)}`
-        : place.name;
-    keyboard.text(label, data).row();
+    keyboard.text(`${place.name} · ${messages.distance(place.distanceMeters)}`, data).row();
   }
-  if (further) return { text: messages.foundWithin(messages.radius(area.radiusMeters)), keyboard };
+  if (area.radiusMeters > 150)
+    return { text: messages.foundWithin(messages.radius(area.radiusMeters)), keyboard };
   const street = found.find((place) => place.street)?.street;
   return {
     text: street ? messages.foundOnStreet(escapeHtml(street)) : messages.foundNearby,
@@ -163,17 +156,24 @@ export function placeCard(
     .filter(Boolean)
     .map((part) => escapeHtml(String(part)))
     .join(" · ");
-  const hours = [
-    place.todayHours ? messages.todayHours(escapeHtml(place.todayHours)) : undefined,
-    place.openNow === undefined ? undefined : place.openNow ? messages.openNow : messages.closedNow,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const hours = place.openAllDay
+    ? messages.openAllDay
+    : [
+        place.todayHours ? messages.todayHours(escapeHtml(place.todayHours)) : undefined,
+        place.openNow === undefined
+          ? undefined
+          : place.openNow
+            ? messages.openNow
+            : messages.closedNow,
+      ]
+        .filter(Boolean)
+        .join(" · ");
   return [
     `📍 <b>${escapeHtml(place.name)}</b>`,
     about,
     ...(hours ? [`🕒 ${hours}`] : []),
-    ...(place.phone ? [`📞 ${escapeHtml(place.phone)}`] : []),
+    ...(place.phone ? [`📞 ${escapeHtml(place.phone.replaceAll(/[\s()-]/g, ""))}`] : []),
     ...(place.website ? [`🌐 ${link(place.website)}`] : []),
+    ...(place.googleMapsUrl ? [`🗺 ${link(place.googleMapsUrl, messages.googleMaps)}`] : []),
   ].join("\n");
 }

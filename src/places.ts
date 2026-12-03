@@ -16,9 +16,11 @@ export type PlaceDetails = {
   street?: string;
   city?: string;
   todayHours?: string;
+  openAllDay?: boolean;
   openNow?: boolean;
   phone?: string;
   website?: string;
+  googleMapsUrl?: string;
 };
 
 export type NearbySearch = {

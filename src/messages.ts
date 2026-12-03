@@ -83,6 +83,8 @@ type Translation = {
     todayHours: (hours: string) => string;
     openNow: string;
     closedNow: string;
+    openAllDay: string;
+    googleMaps: string;
     searchingMenu: (name: string) => string;
     menuFound: (link: string) => string;
     menuNotFound: (name: string) => string;
@@ -210,7 +212,7 @@ const english: Translation = {
   places: {
     hereButton: "📍 I'm here",
     foundOnStreet: (street) =>
-      `📍 Near <b>${street}</b> I found these places. Which one are you at?`,
+      `📍 You're on <b>${street}</b>. I found these places 👇 Which one are you at?`,
     foundNearby: "📍 I found these places nearby. Which one are you at?",
     nothingNearby:
       "🤷 I couldn't find any café, bar or restaurant within 150 m of you. Send me the menu as a link or a photo instead 📸",
@@ -231,6 +233,8 @@ const english: Translation = {
     todayHours: (hours) => `Today: ${hours}`,
     openNow: "open now",
     closedNow: "closed now",
+    openAllDay: "Open around the clock",
+    googleMaps: "Google Maps",
     searchingMenu: (name) => `🔎 Looking for the menu of <b>${name}</b> online…`,
     menuFound: (link) => `📖 Found the menu on ${link}, reading it…`,
     menuNotFound: (name) =>
@@ -372,7 +376,8 @@ const ukrainian: Translation = {
   },
   places: {
     hereButton: "📍 Я тут",
-    foundOnStreet: (street) => `📍 Біля <b>${street}</b> я знайшов такі заклади. У якому ти?`,
+    foundOnStreet: (street) =>
+      `📍 Ти на вулиці <b>${street}</b>. Я знайшов такі заклади 👇 У якому ти?`,
     foundNearby: "📍 Поруч я знайшов такі заклади. У якому ти?",
     nothingNearby:
       "🤷 Я не знайшов жодного кафе, бару чи ресторану в межах 150 м від тебе. Надішли мені меню посиланням або фото 📸",
@@ -392,6 +397,8 @@ const ukrainian: Translation = {
     todayHours: (hours) => `Сьогодні: ${hours}`,
     openNow: "зараз відчинено",
     closedNow: "зараз зачинено",
+    openAllDay: "Відкрито цілодобово",
+    googleMaps: "Google Maps",
     searchingMenu: (name) => `🔎 Шукаю меню <b>${name}</b> в інтернеті…`,
     menuFound: (link) => `📖 Знайшов меню на ${link}, читаю…`,
     menuNotFound: (name) =>

@@ -63,6 +63,17 @@ const choiceStyleData = {
   },
 };
 
+function branch(name: string, url: string) {
+  return {
+    "@context": "https://schema.org",
+    "@type": ["LocalBusiness", "Bakery"],
+    name,
+    url,
+    telephone: "+420773097111",
+    address: { "@type": "PostalAddress", streetAddress: "Krkonošská 14" },
+  };
+}
+
 describe("parseMenuPage", () => {
   it("reads the dishes a Next.js page keeps in its embedded data, with their categories", () => {
     const page = parseMenuPage(nextJsPage(choiceStyleData), pageUrl);
@@ -116,6 +127,19 @@ describe("parseMenuPage", () => {
       { name: "Drinks", url: "https://bar.example.com/menu/drinks", depth: 2 },
       { name: "Desserts", url: "https://bar.example.com/menu/desserts", depth: 2 },
     ]);
+  });
+
+  it("doesn't take a chain's list of branches for tabs of the menu", () => {
+    const html = [
+      '<script type="application/ld+json">',
+      JSON.stringify([
+        branch("TISSE Bakery Vinohrady", "https://tisse.cz/pobocky/#tisse-krkonosska"),
+        branch("TISSE Bakery Nusle", "https://tisse.cz/pobocky/#tisse-nuselska"),
+      ]),
+      "</script>",
+    ].join("");
+
+    expect(parseMenuPage(html, "https://tisse.cz/menu-tisse-bakery-praha/").tabs).toEqual([]);
   });
 
   it("reads dishes from schema.org menu data, using the menu section as the category", () => {

@@ -7,7 +7,7 @@ export function menuSummary(
   menu: Menu,
   profile: FoodProfile,
   languageCode: string | null,
-  sourceUrl?: string | null,
+  { sourceUrl, placeShown = false }: { sourceUrl?: string | null; placeShown?: boolean } = {},
 ): string {
   const messages = messagesFor(languageCode).menu;
   const food = itemsOf(menu, "food");
@@ -41,14 +41,14 @@ export function menuSummary(
   const risky = menu.items.filter(hasAllergens);
   const allergens = [...new Set(risky.flatMap((item) => item.allergens ?? []))];
   return [
-    placeLine(menu, messages.placeUnknown),
+    placeShown ? undefined : placeLine(menu, messages.placeUnknown),
     ...(menu.missing.length > 0
       ? [messages.couldNotRead(escapeHtml(menu.missing.join(", ")))]
       : []),
     [
       ...(contents.length > 0 ? [messages.inTheMenu, ...contents] : []),
       ...(range ? [escapeHtml(messages.priceRange(range))] : []),
-      ...(risky.length > 0
+      ...(risky.length > 0 && !placeShown
         ? [escapeHtml(messages.allergenWarning(risky.length, allergens.join(", ")))]
         : []),
     ].join("\n"),
