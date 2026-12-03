@@ -42,6 +42,8 @@ import {
   nothingFound,
   otherPlacesKeyboard,
   PLACE_DATA,
+  MORE_PLACES_DATA,
+  morePlaces,
   PLACES_DATA,
   placeCard,
   placeList,
@@ -402,6 +404,11 @@ export function createBot({
     const [, radius = "", latitude = "", longitude = ""] = context.match;
     await showPlaces(context, areaFrom(radius, latitude, longitude));
   });
+  bot.callbackQuery(MORE_PLACES_DATA, async (context) => {
+    await context.answerCallbackQuery();
+    const [, radius = "", latitude = "", longitude = ""] = context.match;
+    await showPlaces(context, areaFrom(radius, latitude, longitude), morePlaces);
+  });
   bot.callbackQuery(PLACE_DATA, async (context) => {
     await context.answerCallbackQuery();
     const [, radius = "", latitude = "", longitude = "", placeId = ""] = context.match;
@@ -429,7 +436,7 @@ export function createBot({
     const place = await placeDetails(context, context.match[1] ?? "");
     if (place) await findMenuOnline(context, place);
   });
-  bot.callbackQuery(/^(place|places|further):/, async (context) => {
+  bot.callbackQuery(/^(place|places|further|more):/, async (context) => {
     await context.answerCallbackQuery();
     await replyHtml(context, messagesFor(context.user.languageCode).places.listOutOfDate);
   });
@@ -521,7 +528,11 @@ export function createBot({
       note: context.message.caption,
     });
   });
-  const showPlaces = async (context: BotContext, area: SearchArea) => {
+  const showPlaces = async (
+    context: BotContext,
+    area: SearchArea,
+    list: typeof placeList = placeList,
+  ) => {
     const languageCode = context.user.languageCode;
     let found;
     try {
@@ -532,7 +543,7 @@ export function createBot({
       return;
     }
     const answer =
-      found.length > 0 ? placeList(found, area, languageCode) : nothingFound(area, languageCode);
+      found.length > 0 ? list(found, area, languageCode) : nothingFound(area, languageCode);
     await replyHtml(context, answer.text, { reply_markup: answer.keyboard });
   };
 

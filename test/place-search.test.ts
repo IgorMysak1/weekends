@@ -46,7 +46,7 @@ async function givenAnnsFoodProfile(changes: FoodProfileChanges) {
   await updateFoodProfile(testDatabase(), await annsUserId(), changes);
 }
 
-const nearHere = "150:50.08745:14.42067";
+const nearHere = "100:50.08745:14.42067";
 const louvreTap = `place:${nearHere}:cafe-1`;
 
 const louvre = {
@@ -107,7 +107,7 @@ function editedTexts(bot: ReturnType<typeof createTestBot>) {
 function louvreBot(...script: Parameters<typeof scriptedAi>) {
   const ai = scriptedAi(...script);
   const places = fakePlaces({
-    nearby: { 25: [placeNear("cafe-1", "Café Louvre", 12)] },
+    nearby: { 100: [placeNear("cafe-1", "Café Louvre", 12)] },
     details: { "cafe-1": louvre },
   });
   return { ai, places, bot: createTestBot({ ai, places }) };
@@ -122,11 +122,11 @@ function buttonData(bot: ReturnType<typeof createTestBot>) {
 }
 
 describe("Place Search from a location", () => {
-  it("lists the Places nearby, nearest first, with distances, under one message naming the street", async () => {
+  it("looks within 100 m once and lists the Places nearest first, with distances, naming the street", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const places = fakePlaces({
       nearby: {
-        25: [placeNear("cafe-1", "Café Louvre", 12), placeNear("bar-1", "U Zlatého tygra", 20)],
+        100: [placeNear("bar-1", "U Zlatého tygra", 20), placeNear("cafe-1", "Café Louvre", 12)],
       },
     });
     const bot = createTestBot({ places });
@@ -136,7 +136,7 @@ describe("Place Search from a location", () => {
     expect(places.searches).toEqual([
       {
         center: { latitude: 50.087_45, longitude: 14.420_67 },
-        radiusMeters: 25,
+        radiusMeters: 100,
         languageCode: "en",
       },
     ]);
@@ -146,28 +146,50 @@ describe("Place Search from a location", () => {
     expect(buttonData(bot)).toEqual([
       ["Café Louvre · 12 m", `place:${nearHere}:cafe-1`],
       ["U Zlatého tygra · 20 m", `place:${nearHere}:bar-1`],
+      ["🔎 Up to 500 m", "places:500:50.08745:14.42067"],
+      ["🔎 Up to 1 km", "places:1000:50.08745:14.42067"],
     ]);
   });
 
-  it("widens the search from 25 m to 50 m to 150 m until it finds something", async () => {
+  it("shows the 5 nearest Places and keeps the rest behind a More button", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const places = fakePlaces({ nearby: { 150: [placeNear("pub-1", "Lokál", 120)] } });
+    const nearby = [70, 10, 40, 90, 20, 60, 30].map((meters) =>
+      placeNear(`place-${meters}`, `Place ${meters}`, meters),
+    );
+    const places = fakePlaces({ nearby: { 100: nearby } });
     const bot = createTestBot({ places });
 
     await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
 
-    expect(places.searches.map((search) => search.radiusMeters)).toEqual([25, 50, 150]);
-    expect(buttonData(bot)).toEqual([["Lokál · 120 m", `place:${nearHere}:pub-1`]]);
+    expect(buttonData(bot)).toEqual([
+      ["Place 10 · 10 m", `place:${nearHere}:place-10`],
+      ["Place 20 · 20 m", `place:${nearHere}:place-20`],
+      ["Place 30 · 30 m", `place:${nearHere}:place-30`],
+      ["Place 40 · 40 m", `place:${nearHere}:place-40`],
+      ["Place 60 · 60 m", `place:${nearHere}:place-60`],
+      ["➕ 2 more places", `more:${nearHere}`],
+      ["🔎 Up to 500 m", "places:500:50.08745:14.42067"],
+      ["🔎 Up to 1 km", "places:1000:50.08745:14.42067"],
+    ]);
+
+    await bot.sendUpdate(buttonTapUpdate(`more:${nearHere}`, englishAnn));
+
+    expect(places.searches.map((search) => search.radiusMeters)).toEqual([100, 100]);
+    expect(sentTexts(bot).at(-1)).toBe("📍 More places within 100 m 👇");
+    expect(buttonData(bot)).toEqual([
+      ["Place 70 · 70 m", `place:${nearHere}:place-70`],
+      ["Place 90 · 90 m", `place:${nearHere}:place-90`],
+    ]);
   });
 
-  it("says plainly when nothing is found within 150 m and offers to look within 500 m or 1 km", async () => {
+  it("says plainly when nothing is found within 100 m and offers to look within 500 m or 1 km", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const bot = createTestBot({ places: fakePlaces() });
 
     await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
 
     expect(sentTexts(bot)).toEqual([
-      "🤷 I couldn't find any café, bar or restaurant within 150 m of you. Send me the menu as a link or a photo instead 📸",
+      "🤷 I couldn't find any café, bar or restaurant within 100 m of you. Send me the menu as a link or a photo instead 📸",
     ]);
     expect(buttonData(bot)).toEqual([
       ["🔎 Up to 500 m", "places:500:50.08745:14.42067"],
@@ -175,7 +197,7 @@ describe("Place Search from a location", () => {
     ]);
   });
 
-  it("looks within 500 m only, listing every Place with its distance", async () => {
+  it("looks within 500 m when asked and still offers 1 km", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const places = fakePlaces({
       nearby: {
@@ -186,19 +208,14 @@ describe("Place Search from a location", () => {
 
     await bot.sendUpdate(buttonTapUpdate("places:500:50.08745:14.42067", englishAnn));
 
-    expect(places.searches).toEqual([
-      {
-        center: { latitude: 50.087_45, longitude: 14.420_67 },
-        radiusMeters: 500,
-        languageCode: "en",
-      },
-    ]);
+    expect(places.searches.map((search) => search.radiusMeters)).toEqual([500]);
     expect(sentTexts(bot)).toEqual([
       "📍 Within 500 m I found these places. Which one do you want?",
     ]);
     expect(buttonData(bot)).toEqual([
       ["U Fleků · 310 m", "place:500:50.08745:14.42067:bar-far"],
       ["Kavárna · 420 m", "place:500:50.08745:14.42067:cafe-far"],
+      ["🔎 Up to 1 km", "places:1000:50.08745:14.42067"],
     ]);
   });
 
@@ -214,7 +231,7 @@ describe("Place Search from a location", () => {
     expect(buttonData(bot)).toEqual([["🔎 Up to 1 km", "places:1000:50.08745:14.42067"]]);
   });
 
-  it("looks within 1 km straight away when the User asks for it", async () => {
+  it("looks within 1 km when asked, with nothing wider to offer", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const places = fakePlaces({ nearby: { 1000: [placeNear("cafe-far", "Kavárna", 720)] } });
     const bot = createTestBot({ places });
@@ -236,28 +253,6 @@ describe("Place Search from a location", () => {
       "🤷 There's no café, bar or restaurant within 1 km either. Send me the menu as a link or a photo 📸",
     ]);
     expect(buttonData(bot)).toEqual([]);
-  });
-
-  it("sorts Places by distance, even ones with the same name", async () => {
-    await givenAnnsFoodProfile(completeProfile);
-    const places = fakePlaces({
-      nearby: {
-        25: [
-          placeNear("costa-far", "Costa Coffee", 22),
-          placeNear("costa-near", "Costa Coffee", 8),
-          placeNear("lokal", "Lokál", 15),
-        ],
-      },
-    });
-    const bot = createTestBot({ places });
-
-    await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
-
-    expect(buttonData(bot)).toEqual([
-      ["Costa Coffee · 8 m", `place:${nearHere}:costa-near`],
-      ["Lokál · 15 m", `place:${nearHere}:lokal`],
-      ["Costa Coffee · 22 m", `place:${nearHere}:costa-far`],
-    ]);
   });
 
   it("apologises and suggests a link or a photo when Google Places fails", async () => {
@@ -330,7 +325,7 @@ describe("Picking a Place", () => {
 
     await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
 
-    expect(buttonData(bot)).toEqual([["Café Louvre · 12 m", `place:${nearHere}:cafe-1`]]);
+    expect(buttonData(bot)[0]).toEqual(["Café Louvre · 12 m", `place:${nearHere}:cafe-1`]);
     expect(places.detailRequests).toEqual([]);
     expect(ai.requests).toEqual([]);
   });
@@ -463,7 +458,7 @@ describe("Picking a Place", () => {
     expect(sentTexts(bot)).toEqual([
       "📍 You're on <b>Karlova</b>. I found these places 👇 Which one are you at?",
     ]);
-    expect(buttonData(bot)).toEqual([["Café Louvre · 12 m", louvreTap]]);
+    expect(buttonData(bot)[0]).toEqual(["Café Louvre · 12 m", louvreTap]);
   });
 
   it("accepts the Place's own site when Google lists no website but the site matches the Place", async () => {

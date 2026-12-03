@@ -9,21 +9,18 @@ import {
   type PlacesClient,
 } from "./places.js";
 
-export const SEARCH_RADII_METERS = [150, 500, 1000] as const;
+export const SEARCH_RADII_METERS = [100, 500, 1000] as const;
 
 export type SearchRadius = (typeof SEARCH_RADII_METERS)[number];
 
 export type SearchArea = { center: Coordinates; radiusMeters: SearchRadius };
 
-const RADII_TRIED: Record<SearchRadius, number[]> = {
-  150: [25, 50, 150],
-  500: [500],
-  1000: [1000],
-};
+const NEAREST_SHOWN = 5;
 
-const AREA_PATTERN = String.raw`(150|500|1000):(-?\d+\.\d+):(-?\d+\.\d+)`;
+const AREA_PATTERN = String.raw`(100|500|1000):(-?\d+\.\d+):(-?\d+\.\d+)`;
 
 export const PLACES_DATA = new RegExp(`^places:${AREA_PATTERN}$`);
+export const MORE_PLACES_DATA = new RegExp(`^more:${AREA_PATTERN}$`);
 export const PLACE_DATA = new RegExp(String.raw`^place:${AREA_PATTERN}:([\w-]+)$`);
 export const FIND_MENU_DATA = /^find-menu:([\w-]+)$/;
 
@@ -36,12 +33,12 @@ export type FoundPlace = NearbyPlace & { distanceMeters: number };
 export function areaAround({ latitude, longitude }: Coordinates): SearchArea {
   return {
     center: { latitude: rounded(latitude), longitude: rounded(longitude) },
-    radiusMeters: 150,
+    radiusMeters: 100,
   };
 }
 
 export function areaFrom(radius: string, latitude: string, longitude: string): SearchArea {
-  const radiusMeters = SEARCH_RADII_METERS.find((candidate) => String(candidate) === radius) ?? 150;
+  const radiusMeters = SEARCH_RADII_METERS.find((candidate) => String(candidate) === radius) ?? 100;
   return { center: { latitude: Number(latitude), longitude: Number(longitude) }, radiusMeters };
 }
 
@@ -54,18 +51,14 @@ export async function searchArea(
   area: SearchArea,
   languageCode: string | null,
 ): Promise<FoundPlace[]> {
-  for (const radiusMeters of RADII_TRIED[area.radiusMeters]) {
-    const found = await places.nearby({ center: area.center, radiusMeters, languageCode });
-    if (found.length > 0) {
-      return found
-        .map((place) => ({
-          ...place,
-          distanceMeters: distanceMeters(area.center, place.location),
-        }))
-        .toSorted((first, second) => first.distanceMeters - second.distanceMeters);
-    }
-  }
-  return [];
+  const found = await places.nearby({
+    center: area.center,
+    radiusMeters: area.radiusMeters,
+    languageCode,
+  });
+  return found
+    .map((place) => ({ ...place, distanceMeters: distanceMeters(area.center, place.location) }))
+    .toSorted((first, second) => first.distanceMeters - second.distanceMeters);
 }
 
 export function placeList(
@@ -74,14 +67,13 @@ export function placeList(
   languageCode: string | null,
 ): { text: string; keyboard: InlineKeyboard } {
   const messages = messagesFor(languageCode).places;
-  const keyboard = new InlineKeyboard();
-  for (const place of found) {
-    const data = `place:${areaData(area)}:${place.id}`;
-    if (Buffer.byteLength(data) > MAX_CALLBACK_DATA_BYTES) continue;
-    keyboard.text(`${place.name} · ${messages.distance(place.distanceMeters)}`, data).row();
-  }
-  if (area.radiusMeters > 150)
+  const keyboard = placeButtons(found.slice(0, NEAREST_SHOWN), area, languageCode);
+  const hidden = found.length - NEAREST_SHOWN;
+  if (hidden > 0) keyboard.text(messages.moreButton(hidden), `more:${areaData(area)}`).row();
+  addWiderButtons(keyboard, area, languageCode);
+  if (area.radiusMeters > 100) {
     return { text: messages.foundWithin(messages.radius(area.radiusMeters)), keyboard };
+  }
   const street = found.find((place) => place.street)?.street;
   return {
     text: street ? messages.foundOnStreet(escapeHtml(street)) : messages.foundNearby,
@@ -89,19 +81,37 @@ export function placeList(
   };
 }
 
-export function nothingFound(
+export function morePlaces(
+  found: FoundPlace[],
   area: SearchArea,
   languageCode: string | null,
-): { text: string; keyboard?: InlineKeyboard } {
+): { text: string; keyboard: InlineKeyboard } {
+  if (found.length <= NEAREST_SHOWN) return placeList(found, area, languageCode);
   const messages = messagesFor(languageCode).places;
-  const wider = SEARCH_RADII_METERS.filter((radius) => radius > area.radiusMeters);
-  const text =
-    area.radiusMeters === 150
-      ? messages.nothingNearby
-      : messages.nothingWithin(messages.radius(area.radiusMeters));
-  if (wider.length === 0) return { text };
+  return {
+    text: messages.morePlaces(messages.radius(area.radiusMeters)),
+    keyboard: placeButtons(found.slice(NEAREST_SHOWN), area, languageCode),
+  };
+}
+
+function placeButtons(
+  found: FoundPlace[],
+  area: SearchArea,
+  languageCode: string | null,
+): InlineKeyboard {
+  const messages = messagesFor(languageCode).places;
   const keyboard = new InlineKeyboard();
-  for (const radiusMeters of wider) {
+  for (const place of found) {
+    const data = `place:${areaData(area)}:${place.id}`;
+    if (Buffer.byteLength(data) > MAX_CALLBACK_DATA_BYTES) continue;
+    keyboard.text(`${place.name} · ${messages.distance(place.distanceMeters)}`, data).row();
+  }
+  return keyboard;
+}
+
+function addWiderButtons(keyboard: InlineKeyboard, area: SearchArea, languageCode: string | null) {
+  const messages = messagesFor(languageCode).places;
+  for (const radiusMeters of SEARCH_RADII_METERS.filter((radius) => radius > area.radiusMeters)) {
     keyboard
       .text(
         messages.upToButton(messages.radius(radiusMeters)),
@@ -109,7 +119,20 @@ export function nothingFound(
       )
       .row();
   }
-  return { text, keyboard };
+}
+
+export function nothingFound(
+  area: SearchArea,
+  languageCode: string | null,
+): { text: string; keyboard?: InlineKeyboard } {
+  const messages = messagesFor(languageCode).places;
+  const text =
+    area.radiusMeters === 100
+      ? messages.nothingNearby
+      : messages.nothingWithin(messages.radius(area.radiusMeters));
+  const keyboard = new InlineKeyboard();
+  addWiderButtons(keyboard, area, languageCode);
+  return keyboard.inline_keyboard.length > 0 ? { text, keyboard } : { text };
 }
 
 export function otherPlacesKeyboard(area: SearchArea, languageCode: string | null): InlineKeyboard {
