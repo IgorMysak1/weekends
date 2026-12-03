@@ -15,6 +15,7 @@ const DETAIL_FIELDS = [
   "displayName",
   "primaryTypeDisplayName",
   "shortFormattedAddress",
+  "location",
   "addressComponents",
   "utcOffsetMinutes",
   "currentOpeningHours",
@@ -116,6 +117,9 @@ function nearbyPlace(place: GooglePlace): NearbyPlace[] {
 
 function placeDetails(place: GooglePlace, placeId: string, now: Date): PlaceDetails {
   const optional = {
+    location: place.location
+      ? { latitude: place.location.latitude, longitude: place.location.longitude }
+      : undefined,
     kind: place.primaryTypeDisplayName?.text,
     address: place.shortFormattedAddress,
     street: component(place, "route"),

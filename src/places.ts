@@ -10,6 +10,7 @@ export type NearbyPlace = {
 export type PlaceDetails = {
   id: string;
   name: string;
+  location?: Coordinates;
   kind?: string;
   address?: string;
   street?: string;

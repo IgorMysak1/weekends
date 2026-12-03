@@ -101,6 +101,7 @@ describe("Google Places client", () => {
       displayName: { text: "Café Louvre" },
       primaryTypeDisplayName: { text: "Café" },
       shortFormattedAddress: "Národní 22, Praha 1",
+      location: { latitude: 50.0815, longitude: 14.4185 },
       addressComponents: [
         { longText: "Národní", shortText: "Národní", types: ["route"] },
         { longText: "Praha", shortText: "Praha", types: ["locality", "political"] },
@@ -131,6 +132,7 @@ describe("Google Places client", () => {
     expect(details).toEqual({
       id: "ChIJcafe",
       name: "Café Louvre",
+      location: { latitude: 50.0815, longitude: 14.4185 },
       kind: "Café",
       address: "Národní 22, Praha 1",
       street: "Národní",
@@ -143,7 +145,7 @@ describe("Google Places client", () => {
     const [request] = google.sent;
     expect(request?.url).toBe("https://places.googleapis.com/v1/places/ChIJcafe?languageCode=en");
     expect(request?.headers.get("X-Goog-FieldMask")).toBe(
-      "id,displayName,primaryTypeDisplayName,shortFormattedAddress,addressComponents,utcOffsetMinutes,currentOpeningHours,nationalPhoneNumber,internationalPhoneNumber,websiteUri",
+      "id,displayName,primaryTypeDisplayName,shortFormattedAddress,location,addressComponents,utcOffsetMinutes,currentOpeningHours,nationalPhoneNumber,internationalPhoneNumber,websiteUri",
     );
   });
 

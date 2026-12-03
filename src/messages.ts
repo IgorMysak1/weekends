@@ -70,9 +70,14 @@ type Translation = {
     foundOnStreet: (street: string) => string;
     foundNearby: string;
     nothingNearby: string;
-    searchFurtherButton: string;
-    foundFurther: string;
-    nothingFurther: string;
+    upToButton: (radius: string) => string;
+    foundWithin: (radius: string) => string;
+    nothingWithin: (radius: string) => string;
+    radius: (meters: number) => string;
+    otherPlacesButton: string;
+    findMenuAnywayButton: string;
+    closedQuestion: (name: string) => string;
+    listOutOfDate: string;
     unavailable: string;
     distance: (meters: number) => string;
     todayHours: (hours: string) => string;
@@ -209,10 +214,17 @@ const english: Translation = {
     foundNearby: "📍 I found these places nearby. Which one are you at?",
     nothingNearby:
       "🤷 I couldn't find any café, bar or restaurant within 150 m of you. Send me the menu as a link or a photo instead 📸",
-    searchFurtherButton: "🔎 Search further (up to 1 km)",
-    foundFurther: "📍 Further away I found these places. Which one do you want?",
-    nothingFurther:
-      "🤷 There's no café, bar or restaurant within 1 km either. Send me the menu as a link or a photo 📸",
+    upToButton: (radius) => `🔎 Up to ${radius}`,
+    foundWithin: (radius) => `📍 Within ${radius} I found these places. Which one do you want?`,
+    nothingWithin: (radius) =>
+      `🤷 There's no café, bar or restaurant within ${radius} either. Send me the menu as a link or a photo 📸`,
+    radius: (meters) => (meters >= 1000 ? `${meters / 1000} km` : `${meters} m`),
+    otherPlacesButton: "↩️ Other places",
+    listOutOfDate:
+      "📍 This list is out of date. Tap “📍 I'm here” again and I'll look around once more.",
+    findMenuAnywayButton: "📋 Find the menu anyway",
+    closedQuestion: (name) =>
+      `🔒 <b>${name}</b> is closed now. Should I still look for its menu, or do you want another place?`,
     unavailable:
       "😕 Sorry, I can't look up places right now. Send me a link to the menu or a photo of it 📸",
     distance: (meters) => `${meters} m`,
@@ -364,10 +376,16 @@ const ukrainian: Translation = {
     foundNearby: "📍 Поруч я знайшов такі заклади. У якому ти?",
     nothingNearby:
       "🤷 Я не знайшов жодного кафе, бару чи ресторану в межах 150 м від тебе. Надішли мені меню посиланням або фото 📸",
-    searchFurtherButton: "🔎 Шукати далі (до 1 км)",
-    foundFurther: "📍 Трохи далі я знайшов такі заклади. Який тобі потрібен?",
-    nothingFurther:
-      "🤷 У межах 1 км теж немає жодного кафе, бару чи ресторану. Надішли мені меню посиланням або фото 📸",
+    upToButton: (radius) => `🔎 До ${radius}`,
+    foundWithin: (radius) => `📍 У межах ${radius} я знайшов такі заклади. Який тобі потрібен?`,
+    nothingWithin: (radius) =>
+      `🤷 У межах ${radius} теж немає жодного кафе, бару чи ресторану. Надішли мені меню посиланням або фото 📸`,
+    radius: (meters) => (meters >= 1000 ? `${meters / 1000} км` : `${meters} м`),
+    otherPlacesButton: "↩️ Інші заклади",
+    listOutOfDate: "📍 Цей список застарів. Натисни «📍 Я тут» ще раз, і я знову пошукаю поруч.",
+    findMenuAnywayButton: "📋 Все одно знайти меню",
+    closedQuestion: (name) =>
+      `🔒 <b>${name}</b> зараз зачинено. Все одно пошукати меню чи обереш інший заклад?`,
     unavailable:
       "😕 Вибач, зараз я не можу шукати заклади. Надішли мені посилання на меню або його фото 📸",
     distance: (meters) => `${meters} м`,

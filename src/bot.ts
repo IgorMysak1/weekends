@@ -35,16 +35,20 @@ import {
 import { type FetchPage, readMenuSite } from "./menu-site.js";
 import { findPlaceMenu } from "./place-menu-search.js";
 import {
-  FURTHER_DATA,
-  FURTHER_RADII_METERS,
-  NEARBY_RADII_METERS,
+  areaAround,
+  areaFrom,
+  closedPlaceKeyboard,
+  FIND_MENU_DATA,
+  nothingFound,
+  otherPlacesKeyboard,
   PLACE_DATA,
+  PLACES_DATA,
   placeCard,
   placeList,
-  searchFurtherKeyboard,
-  searchNearby,
+  type SearchArea,
+  searchArea,
 } from "./place-search.js";
-import type { Coordinates, PlacesClient } from "./places.js";
+import type { PlaceDetails, PlacesClient } from "./places.js";
 import { createPublicFetch } from "./public-fetch.js";
 import { recommend } from "./recommendation.js";
 import { startReplyDraft } from "./reply-draft.js";
@@ -262,6 +266,50 @@ export function createBot({
     await replyWithDraft(context, () => menuReply(context, session));
   };
 
+  const placeDetails = async (context: BotContext, placeId: string) => {
+    try {
+      return await places.details(placeId, context.user.languageCode);
+    } catch (error) {
+      console.error("Place details failed", error instanceof Error ? error.message : error);
+      await replyHtml(context, messagesFor(context.user.languageCode).places.unavailable);
+      return undefined;
+    }
+  };
+
+  const findMenuOnline = async (context: BotContext, place: PlaceDetails) => {
+    const messages = messagesFor(context.user.languageCode);
+    const name = escapeHtml(place.name);
+    const status = await replyHtmlPart(context, messages.places.searchingMenu(name));
+    const updateStatus = (text: string) =>
+      context.api
+        .editMessageText(status.chat.id, status.message_id, text, { parse_mode: "HTML" })
+        .catch((error: unknown) => console.error("Could not update the status", error));
+    let found;
+    try {
+      found = await findPlaceMenu({ ai, place });
+    } catch (error) {
+      console.error("Menu search failed", error);
+      await updateStatus(messages.somethingWentWrong);
+      return;
+    }
+    if (!found) {
+      await updateStatus(messages.places.menuNotFound(name));
+      return;
+    }
+    await updateStatus(messages.places.menuFound(link(found.url)));
+    const session = await saveMenu(
+      database,
+      context.user.id,
+      {
+        source: "url",
+        url: found.url,
+        foundOnline: { googlePlaceId: place.id, menuSource: found.source },
+      },
+      { pending: !(await isOnboardingFinished(database, context.user.id)) },
+    );
+    await replyWithDraft(context, () => menuReply(context, session));
+  };
+
   bot.use(async (context, next) => {
     if (!context.from) return;
     context.user = await findOrCreateUser(database, context.from);
@@ -329,57 +377,40 @@ export function createBot({
     }
     await showMenuPage(context, session, menu, view, Number(page));
   });
-  bot.callbackQuery(FURTHER_DATA, async (context) => {
+  bot.callbackQuery(PLACES_DATA, async (context) => {
     await context.answerCallbackQuery();
-    await context.editMessageReplyMarkup().catch(() => {});
-    const [, latitude, longitude] = context.match;
-    await showPlaces(context, { latitude: Number(latitude), longitude: Number(longitude) }, true);
+    const [, radius = "", latitude = "", longitude = ""] = context.match;
+    await showPlaces(context, areaFrom(radius, latitude, longitude));
   });
   bot.callbackQuery(PLACE_DATA, async (context) => {
     await context.answerCallbackQuery();
-    await context.editMessageReplyMarkup().catch(() => {});
-    const [, distance, placeId] = context.match;
+    const [, radius = "", latitude = "", longitude = "", placeId = ""] = context.match;
+    const area = areaFrom(radius, latitude, longitude);
     const languageCode = context.user.languageCode;
-    const messages = messagesFor(languageCode);
-    let place;
-    try {
-      place = await places.details(placeId ?? "", languageCode);
-    } catch (error) {
-      console.error("Place details failed", error instanceof Error ? error.message : error);
-      await replyHtml(context, messages.places.unavailable);
+    const place = await placeDetails(context, placeId);
+    if (!place) return;
+    await replyHtml(context, placeCard(place, area, languageCode), {
+      reply_markup: otherPlacesKeyboard(area, languageCode),
+    });
+    if (place.openNow === false) {
+      await replyHtml(
+        context,
+        messagesFor(languageCode).places.closedQuestion(escapeHtml(place.name)),
+        { reply_markup: closedPlaceKeyboard(place, area, languageCode) },
+      );
       return;
     }
-    await replyHtml(context, placeCard(place, Number(distance), languageCode));
-    const name = escapeHtml(place.name);
-    const status = await replyHtmlPart(context, messages.places.searchingMenu(name));
-    const updateStatus = (text: string) =>
-      context.api
-        .editMessageText(status.chat.id, status.message_id, text, { parse_mode: "HTML" })
-        .catch((error: unknown) => console.error("Could not update the status", error));
-    let found;
-    try {
-      found = await findPlaceMenu({ ai, place });
-    } catch (error) {
-      console.error("Menu search failed", error);
-      await updateStatus(messages.somethingWentWrong);
-      return;
-    }
-    if (!found) {
-      await updateStatus(messages.places.menuNotFound(name));
-      return;
-    }
-    await updateStatus(messages.places.menuFound(link(found.url)));
-    const session = await saveMenu(
-      database,
-      context.user.id,
-      {
-        source: "url",
-        url: found.url,
-        foundOnline: { googlePlaceId: place.id, menuSource: found.source },
-      },
-      { pending: !(await isOnboardingFinished(database, context.user.id)) },
-    );
-    await replyWithDraft(context, () => menuReply(context, session));
+    await findMenuOnline(context, place);
+  });
+  bot.callbackQuery(FIND_MENU_DATA, async (context) => {
+    await context.answerCallbackQuery();
+    await context.editMessageReplyMarkup().catch(() => {});
+    const place = await placeDetails(context, context.match[1] ?? "");
+    if (place) await findMenuOnline(context, place);
+  });
+  bot.callbackQuery(/^(place|places|further):/, async (context) => {
+    await context.answerCallbackQuery();
+    await replyHtml(context, messagesFor(context.user.languageCode).places.listOutOfDate);
   });
   bot.callbackQuery(/^menu:/, async (context) => {
     await context.answerCallbackQuery();
@@ -469,39 +500,23 @@ export function createBot({
       note: context.message.caption,
     });
   });
-  const showPlaces = async (context: BotContext, center: Coordinates, further: boolean) => {
+  const showPlaces = async (context: BotContext, area: SearchArea) => {
     const languageCode = context.user.languageCode;
-    const messages = messagesFor(languageCode).places;
     let found;
     try {
-      found = await searchNearby(
-        places,
-        center,
-        languageCode,
-        further ? FURTHER_RADII_METERS : NEARBY_RADII_METERS,
-      );
+      found = await searchArea(places, area, languageCode);
     } catch (error) {
       console.error("Place Search failed", error instanceof Error ? error.message : error);
-      await replyHtml(context, messages.unavailable);
+      await replyHtml(context, messagesFor(languageCode).places.unavailable);
       return;
     }
-    if (found.length === 0 && further) {
-      await replyHtml(context, messages.nothingFurther);
-      return;
-    }
-    if (found.length === 0) {
-      await replyHtml(context, messages.nothingNearby, {
-        reply_markup: searchFurtherKeyboard(center, languageCode),
-      });
-      return;
-    }
-    const list = placeList(found, languageCode, { further });
-    await replyHtml(context, list.text, { reply_markup: list.keyboard });
+    const answer =
+      found.length > 0 ? placeList(found, area, languageCode) : nothingFound(area, languageCode);
+    await replyHtml(context, answer.text, { reply_markup: answer.keyboard });
   };
 
   bot.on("message:location", async (context) => {
-    const { latitude, longitude } = context.message.location;
-    await showPlaces(context, { latitude, longitude }, false);
+    await showPlaces(context, areaAround(context.message.location));
   });
   bot.on("message", (context) =>
     replyHtml(context, messagesFor(context.user.languageCode).unsupportedMessageHint),
