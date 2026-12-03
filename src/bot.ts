@@ -14,7 +14,7 @@ import { MENU_VIEWS, type Menu, menuAsText, type MenuView } from "./menu.js";
 import { MENU_PAGE_DATA, pageKeyboard, summaryKeyboard } from "./menu-keyboard.js";
 import { fullMenuPages, recommendationPages } from "./menu-pages.js";
 import { prepareMenu } from "./menu-preparation.js";
-import { type DownloadFile, readMenu } from "./menu-reading.js";
+import { type DownloadFile, type MenuToRead, menuToRead, readMenu } from "./menu-reading.js";
 import { menuSummary } from "./menu-summary.js";
 import {
   findActiveMenuSession,
@@ -33,7 +33,9 @@ import {
   startOnboarding,
 } from "./onboarding.js";
 import { type FetchPage, readMenuSite } from "./menu-site.js";
-import { findPlaceMenu } from "./place-menu-search.js";
+import { MAX_MAPS_PHOTOS, pickMenuPhotos } from "./maps-menu-photos.js";
+import { findMenuLink, forgetMenuLink, rememberMenuLink } from "./place-menu-links.js";
+import { type FoundMenu, findPlaceMenu } from "./place-menu-search.js";
 import {
   areaAround,
   areaFrom,
@@ -64,6 +66,10 @@ export type BotContext = Context & { user: User };
 type ReplyMarkup = InlineKeyboard | Keyboard | ReplyKeyboardRemove;
 
 type BotReply = { text: string; keyboard?: ReplyMarkup };
+
+type UpdateStatus = (text: string) => Promise<unknown>;
+
+type FoundPlaceMenu = Extract<NewMenu, { source: "url" | "mapsPhotos" }>;
 
 const NO_KEYBOARD: ReplyKeyboardRemove = { remove_keyboard: true };
 
@@ -150,19 +156,33 @@ export function createBot({
       return prepared;
     });
 
+  const readFreshMenu = (
+    context: BotContext,
+    toRead: MenuToRead,
+    profile: FoodProfile,
+    downloadPhoto: DownloadFile,
+  ) =>
+    readMenu({
+      ai,
+      toRead,
+      profile,
+      languageCode: context.user.languageCode,
+      downloadFile: downloadPhoto,
+      readSite: (url) => readMenuSite(url, fetchPage),
+    });
+
   const readSessionMenu = async (
     context: BotContext,
     session: MenuSession,
     profile: FoodProfile,
   ) => {
-    const menu = await readMenu({
-      ai,
-      session,
+    const fromMaps = session.menuSource === "google_maps_photos";
+    const menu = await readFreshMenu(
+      context,
+      menuToRead(session),
       profile,
-      languageCode: context.user.languageCode,
-      downloadFile: download,
-      readSite: (url) => readMenuSite(url, fetchPage),
-    });
+      fromMaps ? places.photo : download,
+    );
     await markMenuAnswered(database, session.id, menu);
     return menu;
   };
@@ -174,13 +194,12 @@ export function createBot({
     return { menu: await readSessionMenu(context, session, profile), reread: true };
   };
 
-  const readAndShowMenu = async (context: BotContext, session: MenuSession): Promise<BotReply> => {
-    const profile = await findFoodProfile(database, context.user.id);
-    const menu = await readSessionMenu(context, session, profile);
-    const messages = messagesFor(context.user.languageCode).menu;
-    if (!menu) {
-      return { text: session.source === "url" ? messages.unreadableLink : messages.unreadableFile };
-    }
+  const showMenu = (
+    context: BotContext,
+    session: MenuSession,
+    menu: Menu,
+    profile: FoodProfile,
+  ): BotReply => {
     prepare(session, menu, context.user).catch((error: unknown) =>
       console.error("Menu preparation failed", error),
     );
@@ -188,9 +207,20 @@ export function createBot({
       text: menuSummary(menu, profile, context.user.languageCode, {
         sourceUrl: session.sourceUrl,
         placeShown: session.googlePlaceId !== null,
+        fromMapsPhotos: session.menuSource === "google_maps_photos",
       }),
       keyboard: summaryKeyboard(session.id, context.user.languageCode),
     };
+  };
+
+  const readAndShowMenu = async (context: BotContext, session: MenuSession): Promise<BotReply> => {
+    const profile = await findFoodProfile(database, context.user.id);
+    const menu = await readSessionMenu(context, session, profile);
+    const messages = messagesFor(context.user.languageCode).menu;
+    if (!menu) {
+      return { text: session.source === "url" ? messages.unreadableLink : messages.unreadableFile };
+    }
+    return showMenu(context, session, menu, profile);
   };
 
   const recommendFromMenu = async (context: BotContext, menu: Menu, wish: string) =>
@@ -271,6 +301,96 @@ export function createBot({
     await replyWithDraft(context, () => menuReply(context, session));
   };
 
+  const openFoundMenu = async (
+    context: BotContext,
+    newMenu: FoundPlaceMenu,
+    downloadFound: DownloadFile = places.photo,
+  ): Promise<BotReply | undefined> => {
+    if (!(await isOnboardingFinished(database, context.user.id))) {
+      return menuReply(
+        context,
+        await saveMenu(database, context.user.id, newMenu, { pending: true }),
+      );
+    }
+    const profile = await findFoodProfile(database, context.user.id);
+    const toRead: MenuToRead =
+      newMenu.source === "url"
+        ? { source: "url", url: newMenu.url }
+        : { source: "photos", fileIds: newMenu.photoNames };
+    const menu = await readFreshMenu(context, toRead, profile, downloadFound);
+    if (!menu) return undefined;
+    const session = await saveMenu(database, context.user.id, newMenu, { pending: false });
+    await markMenuAnswered(database, session.id, menu);
+    return showMenu(context, session, menu, profile);
+  };
+
+  const placeMenu = async (
+    context: BotContext,
+    place: PlaceDetails,
+    updateStatus: UpdateStatus,
+  ): Promise<BotReply | undefined> => {
+    const messages = messagesFor(context.user.languageCode).places;
+    const openLink = async ({ url, source }: FoundMenu) => {
+      await updateStatus(messages.menuFound(link(url)));
+      const reply = await openFoundMenu(context, {
+        source: "url",
+        url,
+        foundOnline: { googlePlaceId: place.id, menuSource: source },
+      });
+      if (!reply) await forgetMenuLink(database, place.id);
+      return reply;
+    };
+    const remembered = await findMenuLink(database, place.id);
+    if (remembered) {
+      const reply = await openLink({ url: remembered.url, source: remembered.menuSource });
+      if (reply) return reply;
+      await updateStatus(messages.searchingMenu(escapeHtml(place.name)));
+    }
+    const found = await findPlaceMenu({ ai, place });
+    if (found && found.url !== remembered?.url) {
+      await rememberMenuLink(database, {
+        googlePlaceId: place.id,
+        placeName: place.name,
+        url: found.url,
+        menuSource: found.source,
+      });
+      const reply = await openLink(found);
+      if (reply) return reply;
+    }
+    return mapsPhotosMenu(context, place, updateStatus);
+  };
+
+  const mapsPhotosMenu = async (
+    context: BotContext,
+    place: PlaceDetails,
+    updateStatus: UpdateStatus,
+  ): Promise<BotReply | undefined> => {
+    const names = (place.photos ?? []).slice(0, MAX_MAPS_PHOTOS);
+    if (names.length === 0) return undefined;
+    await updateStatus(messagesFor(context.user.languageCode).places.checkingMapsPhotos);
+    const downloaded = await Promise.all(
+      names.map(async (name) => {
+        try {
+          return { name, data: await places.photo(name) };
+        } catch (error) {
+          console.error("Could not download a Maps photo", error);
+          return undefined;
+        }
+      }),
+    );
+    const photos = downloaded.filter((photo) => photo !== undefined);
+    const picked = await pickMenuPhotos({ ai, place, photos: photos.map((photo) => photo.data) });
+    const menuPhotos = picked.flatMap((index) => photos[index] ?? []);
+    if (menuPhotos.length === 0) return undefined;
+    const photoNames = menuPhotos.map((photo) => photo.name);
+    const byName = new Map(menuPhotos.map((photo) => [photo.name, photo.data]));
+    return openFoundMenu(
+      context,
+      { source: "mapsPhotos", photoNames, googlePlaceId: place.id },
+      async (name) => byName.get(name) ?? places.photo(name),
+    );
+  };
+
   const placeDetails = async (context: BotContext, placeId: string) => {
     try {
       return await places.details(placeId, context.user.languageCode);
@@ -289,33 +409,18 @@ export function createBot({
       context.api
         .editMessageText(status.chat.id, status.message_id, text, { parse_mode: "HTML" })
         .catch((error: unknown) => console.error("Could not update the status", error));
-    let found;
+    let reply: BotReply | undefined;
     try {
-      found = await findPlaceMenu({ ai, place });
+      reply = await placeMenu(context, place, updateStatus);
     } catch (error) {
       console.error("Menu search failed", error);
       await updateStatus(messages.somethingWentWrong);
       return;
     }
-    if (!found) {
+    if (!reply) {
       await updateStatus(messages.places.menuNotFound(name));
       return;
     }
-    await updateStatus(messages.places.menuFound(link(found.url)));
-    const session = await saveMenu(
-      database,
-      context.user.id,
-      {
-        source: "url",
-        url: found.url,
-        foundOnline: { googlePlaceId: place.id, menuSource: found.source },
-      },
-      { pending: !(await isOnboardingFinished(database, context.user.id)) },
-    );
-    const reply: BotReply = await menuReply(context, session).catch((error: unknown) => {
-      console.error("AI turn failed", error);
-      return { text: messages.somethingWentWrong };
-    });
     const keyboard = reply.keyboard instanceof InlineKeyboard ? reply.keyboard : undefined;
     if (reply.keyboard && !keyboard) {
       await replyHtml(context, reply.text, { reply_markup: reply.keyboard });

@@ -21,6 +21,7 @@ export type PlaceDetails = {
   phone?: string;
   website?: string;
   googleMapsUrl?: string;
+  photos?: string[];
 };
 
 export type NearbySearch = {
@@ -32,6 +33,7 @@ export type NearbySearch = {
 export interface PlacesClient {
   nearby(search: NearbySearch): Promise<NearbyPlace[]>;
   details(placeId: string, languageCode: string | null): Promise<PlaceDetails>;
+  photo(name: string): Promise<Uint8Array>;
 }
 
 export const FOOD_AND_DRINK_TYPES = [
@@ -73,3 +75,5 @@ export const PLACE_MENU_SOURCES = [
 ] as const;
 
 export type PlaceMenuSource = (typeof PLACE_MENU_SOURCES)[number];
+
+export const PLACE_MENU_ORIGINS = [...PLACE_MENU_SOURCES, "google_maps_photos"] as const;

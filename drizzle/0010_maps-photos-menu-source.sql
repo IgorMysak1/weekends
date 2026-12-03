@@ -1,0 +1,1 @@
+ALTER TYPE "public"."place_menu_source" ADD VALUE 'google_maps_photos';

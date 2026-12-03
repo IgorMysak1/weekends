@@ -2,6 +2,7 @@ import type { AiProvider, AiRequest, AiResponse, AiToolCall } from "../src/ai-pr
 import { MENU_RECEIVED_TOOL, RECOMMEND_FROM_MENU_TOOL } from "../src/menu-received-tool.js";
 import { DESCRIBE_ITEMS_TOOL } from "../src/menu-preparation.js";
 import { DESCRIBE_MENU_TOOL, MENU_UNREADABLE_TOOL, READ_MENU_TOOL } from "../src/menu-reading.js";
+import { MENU_PHOTOS_TOOL } from "../src/maps-menu-photos.js";
 import { MENU_FOUND_TOOL, MENU_NOT_FOUND_TOOL } from "../src/place-menu-search.js";
 import { RECOMMENDATION_TOOL } from "../src/recommendation-prompt.js";
 
@@ -93,4 +94,8 @@ export function findsMenu(input: Record<string, unknown>): AiResponse {
 
 export function findsNoMenu(): AiResponse {
   return callsTool(MENU_NOT_FOUND_TOOL.name, { reason: "No menu online" });
+}
+
+export function picksMenuPhotos(photos: number[]): AiResponse {
+  return callsTool(MENU_PHOTOS_TOOL.name, { photos });
 }

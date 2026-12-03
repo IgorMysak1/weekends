@@ -8,7 +8,8 @@ export type FoundOnline = { googlePlaceId: string; menuSource: PlaceMenuSource }
 
 export type NewMenu =
   | { source: "url"; url: string; note?: string; foundOnline?: FoundOnline }
-  | { source: "photos"; fileId: string; mediaGroupId?: string; note?: string };
+  | { source: "photos"; fileId: string; mediaGroupId?: string; note?: string }
+  | { source: "mapsPhotos"; photoNames: string[]; googlePlaceId: string };
 
 export async function saveMenu(
   database: Database,
@@ -32,15 +33,9 @@ export async function saveMenu(
       );
     const values = {
       userId,
-      source: menu.source,
-      url: menu.source === "url" ? menu.url : null,
-      fileIds: menu.source === "url" ? [] : [menu.fileId],
-      note: menu.note ?? null,
       mediaGroupId,
       pending,
-      ...(menu.source === "url" && menu.foundOnline
-        ? { ...menu.foundOnline, sourceUrl: menu.url }
-        : {}),
+      ...sessionValues(menu),
     };
     const [session] = await (mediaGroupId === null
       ? transaction.insert(menuSessions).values(values).returning()
@@ -59,6 +54,31 @@ export async function saveMenu(
     if (!session) throw new Error(`Could not save a Menu for User ${userId}`);
     return session;
   });
+}
+
+function sessionValues(menu: NewMenu) {
+  switch (menu.source) {
+    case "url": {
+      return {
+        source: "url" as const,
+        url: menu.url,
+        fileIds: [],
+        note: menu.note ?? null,
+        ...(menu.foundOnline ? { ...menu.foundOnline, sourceUrl: menu.url } : {}),
+      };
+    }
+    case "photos": {
+      return { source: "photos" as const, fileIds: [menu.fileId], note: menu.note ?? null };
+    }
+    case "mapsPhotos": {
+      return {
+        source: "photos" as const,
+        fileIds: menu.photoNames,
+        googlePlaceId: menu.googlePlaceId,
+        menuSource: "google_maps_photos" as const,
+      };
+    }
+  }
 }
 
 export async function findMenuSession(

@@ -13,7 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { ADVENTUROUSNESS_LEVELS, DIETS, type Drinks, SPICE_LEVELS } from "../food-profile.js";
 import type { Menu } from "../menu.js";
-import { PLACE_MENU_SOURCES } from "../places.js";
+import { PLACE_MENU_ORIGINS, type PlaceMenuSource } from "../places.js";
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -67,7 +67,7 @@ export const MENU_SESSION_STATUSES = ["active", "closed"] as const;
 
 export const menuSourceEnum = pgEnum("menu_source", MENU_SOURCES);
 export const menuSessionStatusEnum = pgEnum("menu_session_status", MENU_SESSION_STATUSES);
-export const placeMenuSourceEnum = pgEnum("place_menu_source", PLACE_MENU_SOURCES);
+export const placeMenuSourceEnum = pgEnum("place_menu_source", PLACE_MENU_ORIGINS);
 
 export const menuSessions = pgTable(
   "menu_sessions",
@@ -108,3 +108,14 @@ export const sessionMessages = pgTable(
   },
   (table) => [index("session_messages_session").on(table.sessionId)],
 );
+
+export const placeMenuLinks = pgTable("place_menu_links", {
+  googlePlaceId: text("google_place_id").primaryKey(),
+  placeName: text("place_name").notNull(),
+  url: text("url").notNull(),
+  menuSource: placeMenuSourceEnum("menu_source").$type<PlaceMenuSource>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type PlaceMenuLink = typeof placeMenuLinks.$inferSelect;

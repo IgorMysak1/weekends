@@ -4,10 +4,13 @@ import { findOrCreateUser } from "../src/users.js";
 import { testDatabase } from "./database.js";
 import { sql } from "drizzle-orm";
 import { findActiveMenuSession, saveMenu } from "../src/menu-sessions.js";
+import { findMenuLink, rememberMenuLink } from "../src/place-menu-links.js";
 import {
   describesItems,
   findsMenu,
   findsNoMenu,
+  menuUnreadable,
+  picksMenuPhotos,
   readsMenu,
   saveProfile,
   says,
@@ -825,5 +828,261 @@ describe("Place Search during Onboarding", () => {
       url: louvreMenuUrl,
       pending: true,
     });
+  });
+});
+
+describe("Remembered menu links", () => {
+  const englishBob = { id: 43, first_name: "Bob", language_code: "en" };
+
+  async function givenBobsFoodProfile() {
+    const bob = await findOrCreateUser(testDatabase(), { ...englishBob, is_bot: false });
+    await updateFoodProfile(testDatabase(), bob.id, completeProfile);
+  }
+
+  it("reads a verified menu link fresh, without a web search, the next time any User picks the Place", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    await givenBobsFoodProfile();
+    const { ai, bot } = louvreBot(
+      findsMenu({ url: louvreMenuUrl, belongsBy: "own_website" }),
+      readsMenu(louvreMenu),
+      describesItems([]),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.settle();
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishBob));
+    await bot.settle();
+
+    const bobsRequests = ai.requests.slice(3);
+    expect(bobsRequests.map((request) => request.webSearch)).toEqual([undefined, undefined]);
+    expect(bobsRequests[0]?.messages[0]?.content).toContainEqual({
+      type: "url",
+      url: louvreMenuUrl,
+    });
+    expect(editedTexts(bot).slice(2)).toEqual([
+      '📖 Found the menu on <a href="https://www.cafelouvre.cz/menu">cafelouvre.cz</a>, reading it…',
+      louvreSummary,
+    ]);
+    const bob = await findOrCreateUser(testDatabase(), { ...englishBob, is_bot: false });
+    expect(await findActiveMenuSession(testDatabase(), bob.id)).toMatchObject({
+      url: louvreMenuUrl,
+      googlePlaceId: "cafe-1",
+      menuSource: "own_website",
+    });
+  });
+
+  it("forgets a remembered link that no longer gives a menu and runs the full search", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const earlier = await saveMenu(
+      testDatabase(),
+      await annsUserId(),
+      { source: "url", url: "https://example.com/earlier" },
+      { pending: false },
+    );
+    const oldMenuUrl = "https://www.cafelouvre.cz/old-menu";
+    await rememberMenuLink(testDatabase(), {
+      googlePlaceId: "cafe-1",
+      placeName: "Café Louvre",
+      url: oldMenuUrl,
+      menuSource: "own_website",
+    });
+    const { ai, bot } = louvreBot(
+      menuUnreadable(),
+      findsMenu({ url: louvreMenuUrl, belongsBy: "own_website" }),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.settle();
+
+    expect(ai.requests[0]?.messages[0]?.content).toContainEqual({ type: "url", url: oldMenuUrl });
+    expect(ai.requests[1]?.webSearch).toBeDefined();
+    expect(editedTexts(bot)).toEqual([
+      '📖 Found the menu on <a href="https://www.cafelouvre.cz/old-menu">cafelouvre.cz</a>, reading it…',
+      "🔎 Looking for the menu of <b>Café Louvre</b> online…",
+      '📖 Found the menu on <a href="https://www.cafelouvre.cz/menu">cafelouvre.cz</a>, reading it…',
+      louvreSummary,
+    ]);
+    const sessions = await testDatabase().query.menuSessions.findMany({
+      orderBy: (session, { asc }) => asc(session.id),
+    });
+    expect(sessions.map((session) => [session.id, session.url, session.status])).toEqual([
+      [earlier.id, "https://example.com/earlier", "closed"],
+      [expect.any(Number), louvreMenuUrl, "active"],
+    ]);
+    expect(await findMenuLink(testDatabase(), "cafe-1")).toMatchObject({ url: louvreMenuUrl });
+  });
+
+  it("saves the link with the Place's name, but no menu content and no coordinates", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { bot } = louvreBot(
+      findsMenu({ url: louvreMenuUrl, belongsBy: "own_website" }),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.settle();
+
+    const rows = await testDatabase().execute(sql`select * from place_menu_links`);
+    expect(rows).toEqual([
+      {
+        google_place_id: "cafe-1",
+        place_name: "Café Louvre",
+        url: louvreMenuUrl,
+        menu_source: "own_website",
+        created_at: expect.anything(),
+        updated_at: expect.anything(),
+      },
+    ]);
+  });
+});
+
+function photoOf(name: string) {
+  return {
+    type: "image",
+    mediaType: "image/jpeg",
+    data: Buffer.from(`photo:${name}`).toString("base64"),
+  };
+}
+
+describe("Menus from photos on Google Maps", () => {
+  const photoNames = Array.from({ length: 12 }, (_, index) => `places/cafe-1/photos/p${index + 1}`);
+
+  function louvreWithPhotosBot(...script: Parameters<typeof scriptedAi>) {
+    const ai = scriptedAi(...script);
+    const places = fakePlaces({
+      nearby: { 100: [placeNear("cafe-1", "Café Louvre", 12)] },
+      details: { "cafe-1": { ...louvre, photos: photoNames } },
+    });
+    return { ai, places, bot: createTestBot({ ai, places }) };
+  }
+
+  it("reads only the Maps photos that show the menu when the web search finds nothing", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { ai, places, bot } = louvreWithPhotosBot(
+      findsNoMenu(),
+      picksMenuPhotos([2, 4]),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.settle();
+
+    expect(places.photoRequests).toEqual(photoNames.slice(0, 10));
+    const picking = ai.requests[1]?.messages[0]?.content;
+    expect(picking).toEqual(expect.arrayContaining(photoNames.slice(0, 10).map(photoOf)));
+    const reading = ai.requests[2]?.messages[0]?.content;
+    expect(reading).toEqual(
+      expect.arrayContaining([photoOf(photoNames[1] ?? ""), photoOf(photoNames[3] ?? "")]),
+    );
+    expect(Array.isArray(reading) && reading.filter((part) => part.type === "image")).toHaveLength(
+      2,
+    );
+    expect(editedTexts(bot)).toEqual([
+      "📷 Looking for the menu in photos on Google Maps…",
+      [
+        "On the menu:",
+        "• 1 dish (1 suits you)",
+        "• 1 drink",
+        "💰 Dishes: 195 CZK",
+        "",
+        "<i>Tap a button, or just tell me what you'd like.</i>",
+        "",
+        "📷 From photos on Google Maps, it may be outdated",
+      ].join("\n"),
+    ]);
+    expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
+      source: "photos",
+      fileIds: [photoNames[1], photoNames[3]],
+      googlePlaceId: "cafe-1",
+      menuSource: "google_maps_photos",
+      sourceUrl: null,
+    });
+  });
+
+  it("tells the AI a Maps photo is a PNG when Google sends one", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const pngName = "places/cafe-1/photos/menu.png";
+    const ai = scriptedAi(
+      findsNoMenu(),
+      picksMenuPhotos([1]),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
+    const places = fakePlaces({
+      nearby: { 100: [placeNear("cafe-1", "Café Louvre", 12)] },
+      details: { "cafe-1": { ...louvre, photos: [pngName] } },
+    });
+    const bot = createTestBot({ ai, places });
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.settle();
+
+    const imageTypes = ai.requests.slice(1, 3).flatMap((request) => {
+      const content = request.messages[0]?.content;
+      return Array.isArray(content)
+        ? content.flatMap((part) => (part.type === "image" ? [part.mediaType] : []))
+        : [];
+    });
+    expect(imageTypes).toEqual(["image/png", "image/png"]);
+  });
+
+  it("gives the honest answer and starts no Menu Session when no photo shows the menu", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { bot } = louvreWithPhotosBot(findsNoMenu(), picksMenuPhotos([]));
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+
+    expect(editedTexts(bot)).toEqual([
+      "📷 Looking for the menu in photos on Google Maps…",
+      "😕 I couldn't find the menu of <b>Café Louvre</b> online. Could you send me a photo of it or a link? 📸",
+    ]);
+    expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toBeUndefined();
+  });
+
+  it("never remembers Maps photos, so the next time the web search is tried first again", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { ai, bot } = louvreWithPhotosBot(
+      findsNoMenu(),
+      picksMenuPhotos([1]),
+      readsMenu(louvreMenu),
+      describesItems([]),
+      findsNoMenu(),
+      picksMenuPhotos([]),
+    );
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.settle();
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+
+    expect(ai.requests[4]?.webSearch).toBeDefined();
+    expect(await findMenuLink(testDatabase(), "cafe-1")).toBeUndefined();
+  });
+
+  it("downloads the Maps photos again when the menu is read again for a changed Food Profile", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { places, bot } = louvreWithPhotosBot(
+      findsNoMenu(),
+      picksMenuPhotos([3]),
+      readsMenu(louvreMenu),
+      describesItems([]),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.settle();
+    await givenAnnsFoodProfile({ spiceLevel: "hot" });
+    const session = await findActiveMenuSession(testDatabase(), await annsUserId());
+    places.photoRequests.length = 0;
+
+    await bot.sendUpdate(buttonTapUpdate(`menu:fullMenu:${session?.id}:1`, englishAnn));
+    await bot.settle();
+
+    expect(places.photoRequests).toEqual([photoNames[2]]);
   });
 });

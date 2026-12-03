@@ -1,6 +1,7 @@
 import type { AiContent, AiProvider, AiTool } from "./ai-provider.js";
 import type { MenuSession } from "./database/schema.js";
 import { isRecord, list } from "./ai-values.js";
+import { imageMediaType } from "./image-type.js";
 import { drinksAlcohol, type FoodProfile, profileFingerprint } from "./food-profile.js";
 import {
   hasAvoidedFoods,
@@ -225,9 +226,17 @@ export const MENU_UNREADABLE_TOOL: AiTool = {
   },
 };
 
+export type MenuToRead = { source: "url"; url: string } | { source: "photos"; fileIds: string[] };
+
+export function menuToRead(session: MenuSession): MenuToRead {
+  if (session.source === "photos") return { source: "photos", fileIds: session.fileIds };
+  if (!session.url) throw new Error(`Menu Session ${session.id} has no URL`);
+  return { source: "url", url: session.url };
+}
+
 type ReadMenuOptions = {
   ai: AiProvider;
-  session: MenuSession;
+  toRead: MenuToRead;
   profile: FoodProfile;
   languageCode: string | null;
   downloadFile: DownloadFile;
@@ -262,20 +271,19 @@ function judgedFor(menu: Menu, profile: FoodProfile): Menu {
 
 async function readMenuContent({
   ai,
-  session,
+  toRead,
   profile,
   languageCode,
   downloadFile,
   readSite,
 }: ReadMenuOptions): Promise<Menu | undefined> {
-  if (session.source === "url") {
-    if (!session.url) throw new Error(`Menu Session ${session.id} has no URL`);
-    const site = await readSite(session.url);
+  if (toRead.source === "url") {
+    const site = await readSite(toRead.url);
     const system = readingSystemPrompt(profile, languageCode);
     if (site && site.dishes.length > 0) return describeSiteMenu(ai, site, system);
     const content: AiContent[] = site
       ? [
-          { type: "text", text: `Here's the text of the menu pages from ${session.url}:` },
+          { type: "text", text: `Here's the text of the menu pages from ${toRead.url}:` },
           ...site.texts.map((page) => ({
             type: "text" as const,
             text: `## ${page.name}\n${page.text}`,
@@ -283,11 +291,11 @@ async function readMenuContent({
         ]
       : [
           { type: "text", text: "Here's the menu link:" },
-          { type: "url", url: session.url },
+          { type: "url", url: toRead.url },
         ];
     return extractMenu(ai, content, site?.missing ?? [], system);
   }
-  const photos = await Promise.all(session.fileIds.map((fileId) => downloadFile(fileId)));
+  const photos = await Promise.all(toRead.fileIds.map((fileId) => downloadFile(fileId)));
   return extractMenu(
     ai,
     [
@@ -300,7 +308,7 @@ async function readMenuContent({
       },
       ...photos.map((photo) => ({
         type: "image" as const,
-        mediaType: "image/jpeg" as const,
+        mediaType: imageMediaType(photo),
         data: Buffer.from(photo).toString("base64"),
       })),
     ],

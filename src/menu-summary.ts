@@ -7,7 +7,11 @@ export function menuSummary(
   menu: Menu,
   profile: FoodProfile,
   languageCode: string | null,
-  { sourceUrl, placeShown = false }: { sourceUrl?: string | null; placeShown?: boolean } = {},
+  {
+    sourceUrl,
+    placeShown = false,
+    fromMapsPhotos = false,
+  }: { sourceUrl?: string | null; placeShown?: boolean; fromMapsPhotos?: boolean } = {},
 ): string {
   const messages = messagesFor(languageCode).menu;
   const food = itemsOf(menu, "food");
@@ -54,6 +58,7 @@ export function menuSummary(
     ].join("\n"),
     messages.summaryHint,
     sourceUrl ? messages.freshFrom(link(sourceUrl)) : undefined,
+    fromMapsPhotos ? messages.fromMapsPhotos : undefined,
   ]
     .filter(Boolean)
     .join("\n\n");

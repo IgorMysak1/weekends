@@ -64,6 +64,7 @@ type Translation = {
     hasAvoidedFood: string;
     notes: { suits: string; greatToTry: string; special: string };
     freshFrom: (link: string) => string;
+    fromMapsPhotos: string;
   };
   places: {
     hereButton: string;
@@ -90,6 +91,7 @@ type Translation = {
     searchingMenu: (name: string) => string;
     menuFound: (link: string) => string;
     menuNotFound: (name: string) => string;
+    checkingMapsPhotos: string;
   };
   foodProfile: {
     heading: string;
@@ -210,6 +212,7 @@ const english: Translation = {
     hasAvoidedFood: "Has what you don't eat",
     notes: { suits: "Suits your taste", greatToTry: "Worth trying", special: "House special" },
     freshFrom: (link) => `📗 Fresh menu from ${link}`,
+    fromMapsPhotos: "📷 From photos on Google Maps, it may be outdated",
   },
   places: {
     hereButton: "📍 I'm here",
@@ -241,6 +244,7 @@ const english: Translation = {
     googleMaps: "Google Maps",
     searchingMenu: (name) => `🔎 Looking for the menu of <b>${name}</b> online…`,
     menuFound: (link) => `📖 Found the menu on ${link}, reading it…`,
+    checkingMapsPhotos: "📷 Looking for the menu in photos on Google Maps…",
     menuNotFound: (name) =>
       `😕 I couldn't find the menu of <b>${name}</b> online. Could you send me a photo of it or a link? 📸`,
   },
@@ -377,6 +381,7 @@ const ukrainian: Translation = {
       special: "Фірмова страва",
     },
     freshFrom: (link) => `📗 Свіже меню з ${link}`,
+    fromMapsPhotos: "📷 З фото на Google Maps, воно може бути застарілим",
   },
   places: {
     hereButton: "📍 Я тут",
@@ -408,6 +413,7 @@ const ukrainian: Translation = {
     googleMaps: "Google Maps",
     searchingMenu: (name) => `🔎 Шукаю меню <b>${name}</b> в інтернеті…`,
     menuFound: (link) => `📖 Знайшов меню на ${link}, читаю…`,
+    checkingMapsPhotos: "📷 Шукаю меню на фото в Google Maps…",
     menuNotFound: (name) =>
       `😕 Я не знайшов меню <b>${name}</b> в інтернеті. Надішли мені, будь ласка, його фото або посилання 📸`,
   },

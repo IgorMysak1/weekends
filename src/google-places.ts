@@ -23,7 +23,9 @@ const DETAIL_FIELDS = [
   "internationalPhoneNumber",
   "websiteUri",
   "googleMapsUri",
+  "photos",
 ];
+const PHOTO_SIZE_PIXELS = 1600;
 const MILLISECONDS_PER_MINUTE = 60_000;
 
 type GooglePlace = {
@@ -43,6 +45,7 @@ type GooglePlace = {
   internationalPhoneNumber?: string;
   websiteUri?: string;
   googleMapsUri?: string;
+  photos?: { name?: string }[];
 };
 
 export function createGooglePlaces(
@@ -62,13 +65,7 @@ export function createGooglePlaces(
       },
     });
     const body: unknown = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const message =
-        isRecord(body) && isRecord(body.error) && typeof body.error.message === "string"
-          ? body.error.message
-          : response.statusText;
-      throw new Error(`Google Places answered ${response.status}: ${message}`);
-    }
+    if (!response.ok) throw googleError(response, body);
     return body;
   };
 
@@ -104,7 +101,24 @@ export function createGooglePlaces(
       )) as GooglePlace;
       return placeDetails(place, placeId, now());
     },
+    async photo(name) {
+      const size = `maxWidthPx=${PHOTO_SIZE_PIXELS}&maxHeightPx=${PHOTO_SIZE_PIXELS}`;
+      const response = await fetchPage(`${BASE_URL}/${name}/media?${size}`, {
+        headers: { "X-Goog-Api-Key": apiKey },
+        redirect: "follow",
+      });
+      if (!response.ok) throw googleError(response, await response.json().catch(() => ({})));
+      return new Uint8Array(await response.arrayBuffer());
+    },
   };
+}
+
+function googleError(response: Response, body: unknown): Error {
+  const message =
+    isRecord(body) && isRecord(body.error) && typeof body.error.message === "string"
+      ? body.error.message
+      : response.statusText;
+  return new Error(`Google Places answered ${response.status}: ${message}`);
 }
 
 function nearbyPlace(place: GooglePlace): NearbyPlace[] {
@@ -136,6 +150,7 @@ function placeDetails(place: GooglePlace, placeId: string, now: Date): PlaceDeta
     phone: place.internationalPhoneNumber ?? place.nationalPhoneNumber,
     website: place.websiteUri,
     googleMapsUrl: place.googleMapsUri,
+    photos: place.photos?.flatMap((photo) => (photo.name ? [photo.name] : [])),
   };
   return {
     id: place.id ?? placeId,

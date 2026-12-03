@@ -122,6 +122,11 @@ describe("Google Places client", () => {
       internationalPhoneNumber: "+420 224 930 949",
       websiteUri: "https://www.cafelouvre.cz/",
       googleMapsUri: "https://maps.google.com/?cid=123",
+      photos: [
+        { name: "places/ChIJcafe/photos/first", widthPx: 4032, heightPx: 3024 },
+        { name: "places/ChIJcafe/photos/second" },
+        { widthPx: 10 },
+      ],
     });
     const places = createGooglePlaces("maps-key", {
       fetchPage: google.fetchPage,
@@ -143,11 +148,12 @@ describe("Google Places client", () => {
       phone: "+420 224 930 949",
       website: "https://www.cafelouvre.cz/",
       googleMapsUrl: "https://maps.google.com/?cid=123",
+      photos: ["places/ChIJcafe/photos/first", "places/ChIJcafe/photos/second"],
     });
     const [request] = google.sent;
     expect(request?.url).toBe("https://places.googleapis.com/v1/places/ChIJcafe?languageCode=en");
     expect(request?.headers.get("X-Goog-FieldMask")).toBe(
-      "id,displayName,primaryTypeDisplayName,shortFormattedAddress,location,addressComponents,utcOffsetMinutes,currentOpeningHours,nationalPhoneNumber,internationalPhoneNumber,websiteUri,googleMapsUri",
+      "id,displayName,primaryTypeDisplayName,shortFormattedAddress,location,addressComponents,utcOffsetMinutes,currentOpeningHours,nationalPhoneNumber,internationalPhoneNumber,websiteUri,googleMapsUri,photos",
     );
   });
 
@@ -215,5 +221,34 @@ describe("Google Places client", () => {
         languageCode: null,
       }),
     ).rejects.toThrow(/^Google Places answered 400: API key not valid$/);
+  });
+
+  it("downloads a Place's photo, big enough to read a menu on it", async () => {
+    const sent: { url: string; headers: Headers }[] = [];
+    const places = createGooglePlaces("maps-key", {
+      fetchPage: async (input, init) => {
+        sent.push({ url: String(input), headers: new Headers(init?.headers) });
+        return new Response(new Uint8Array([255, 216, 255]), {
+          headers: { "content-type": "image/jpeg" },
+        });
+      },
+    });
+
+    const photo = await places.photo("places/ChIJcafe/photos/first");
+
+    expect([...photo]).toEqual([255, 216, 255]);
+    expect(sent.map((request) => request.url)).toEqual([
+      "https://places.googleapis.com/v1/places/ChIJcafe/photos/first/media?maxWidthPx=1600&maxHeightPx=1600",
+    ]);
+    expect(sent[0]?.headers.get("X-Goog-Api-Key")).toBe("maps-key");
+  });
+
+  it("fails with Google's status when a photo can't be downloaded", async () => {
+    const google = fakeGoogle({ error: { message: "Photo not found" } }, 404);
+    const places = createGooglePlaces("maps-key", { fetchPage: google.fetchPage });
+
+    await expect(places.photo("places/ChIJcafe/photos/gone")).rejects.toThrow(
+      /^Google Places answered 404: Photo not found$/,
+    );
   });
 });
