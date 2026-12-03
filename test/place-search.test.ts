@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { type FoodProfileChanges, updateFoodProfile } from "../src/food-profile-store.js";
 import { findOrCreateUser } from "../src/users.js";
@@ -1031,6 +1032,54 @@ describe("Menus from photos on Google Maps", () => {
         : [];
     });
     expect(imageTypes).toEqual(["image/png", "image/png"]);
+  });
+
+  it("cuts the menu out of a Maps photo at full size when it's only part of the photo", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const boardName = "places/cafe-1/photos/board";
+    const leftRed = await sharp({
+      create: { width: 2000, height: 1000, channels: 3, background: { r: 200, g: 0, b: 0 } },
+    })
+      .composite([
+        {
+          input: await sharp({
+            create: { width: 1000, height: 1000, channels: 3, background: { r: 0, g: 0, b: 200 } },
+          })
+            .png()
+            .toBuffer(),
+          left: 1000,
+          top: 0,
+        },
+      ])
+      .png()
+      .toBuffer();
+    const ai = scriptedAi(
+      findsNoMenu(),
+      picksMenuPhotos([{ photo: 1, menuArea: { left: 0.6, top: 0.2, right: 0.9, bottom: 0.8 } }]),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
+    const places = fakePlaces({
+      nearby: { 100: [placeNear("cafe-1", "Café Louvre", 12)] },
+      details: { "cafe-1": { ...louvre, photos: [boardName] } },
+      images: { [boardName]: leftRed },
+    });
+    const bot = createTestBot({ ai, places });
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.settle();
+
+    const reading = ai.requests[2]?.messages[0]?.content;
+    const image = Array.isArray(reading)
+      ? reading.find((part) => part.type === "image")
+      : undefined;
+    const crop = Buffer.from(image?.type === "image" ? image.data : "", "base64");
+    const { width, height } = await sharp(crop).metadata();
+    const { dominant } = await sharp(crop).stats();
+    expect([width, height]).toEqual([960, 960]);
+    expect(dominant.b).toBeGreaterThan(150);
+    expect(dominant.r).toBeLessThan(50);
+    expect(places.photoSizes).toEqual([1600, 4800]);
   });
 
   it("gives the honest answer and starts no Menu Session when no photo shows the menu", async () => {

@@ -4,21 +4,26 @@ export type FakePlaces = PlacesClient & {
   searches: NearbySearch[];
   detailRequests: string[];
   photoRequests: string[];
+  photoSizes: number[];
 };
 
 export function fakePlaces({
   nearby = {},
   details = {},
   failing = false,
+  images = {},
 }: {
   nearby?: Record<number, NearbyPlace[]>;
   details?: Record<string, PlaceDetails>;
   failing?: boolean;
+  images?: Record<string, Uint8Array>;
 } = {}): FakePlaces {
   const searches: NearbySearch[] = [];
   const detailRequests: string[] = [];
   const photoRequests: string[] = [];
+  const photoSizes: number[] = [];
   return {
+    photoSizes,
     searches,
     detailRequests,
     photoRequests,
@@ -34,9 +39,12 @@ export function fakePlaces({
       if (!found) throw new Error(`No details scripted for ${placeId}`);
       return found;
     },
-    async photo(name) {
+    async photo(name, maxPixels) {
       photoRequests.push(name);
+      photoSizes.push(maxPixels);
       if (failing) throw new Error("Google Places is down");
+      const image = images[name];
+      if (image) return image;
       const content = Buffer.from(`photo:${name}`);
       return name.endsWith(".png") ? Buffer.concat([PNG_SIGNATURE, content]) : content;
     },

@@ -25,7 +25,6 @@ const DETAIL_FIELDS = [
   "googleMapsUri",
   "photos",
 ];
-const PHOTO_SIZE_PIXELS = 1600;
 const MILLISECONDS_PER_MINUTE = 60_000;
 
 type GooglePlace = {
@@ -101,8 +100,8 @@ export function createGooglePlaces(
       )) as GooglePlace;
       return placeDetails(place, placeId, now());
     },
-    async photo(name) {
-      const size = `maxWidthPx=${PHOTO_SIZE_PIXELS}&maxHeightPx=${PHOTO_SIZE_PIXELS}`;
+    async photo(name, maxPixels) {
+      const size = `maxWidthPx=${maxPixels}&maxHeightPx=${maxPixels}`;
       const response = await fetchPage(`${BASE_URL}/${name}/media?${size}`, {
         headers: { "X-Goog-Api-Key": apiKey },
         redirect: "follow",

@@ -96,6 +96,12 @@ export function findsNoMenu(): AiResponse {
   return callsTool(MENU_NOT_FOUND_TOOL.name, { reason: "No menu online" });
 }
 
-export function picksMenuPhotos(photos: number[]): AiResponse {
-  return callsTool(MENU_PHOTOS_TOOL.name, { photos });
+export type MenuArea = { left: number; top: number; right: number; bottom: number };
+
+export function picksMenuPhotos(
+  photos: (number | { photo: number; menuArea: MenuArea })[],
+): AiResponse {
+  return callsTool(MENU_PHOTOS_TOOL.name, {
+    photos: photos.map((photo) => (typeof photo === "number" ? { photo } : photo)),
+  });
 }

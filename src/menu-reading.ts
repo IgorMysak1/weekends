@@ -313,7 +313,7 @@ async function readMenuContent({
       })),
       {
         type: "text",
-        text: "A photo may show the menu only in part: cut off, from afar, at an angle or a bit blurry. Save every item you can read, with its price when you can read it, and leave out what you can't.",
+        text: "A photo may show the menu only in part: cut off, from afar, at an angle or a bit blurry. Save every item you can read, with its price when you can read it. Leave out items whose name is cut off or hidden, and photos that show no menu.",
       },
     ],
     [],

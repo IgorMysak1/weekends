@@ -223,7 +223,7 @@ describe("Google Places client", () => {
     ).rejects.toThrow(/^Google Places answered 400: API key not valid$/);
   });
 
-  it("downloads a Place's photo, big enough to read a menu on it", async () => {
+  it("downloads a Place's photo at the size asked for", async () => {
     const sent: { url: string; headers: Headers }[] = [];
     const places = createGooglePlaces("maps-key", {
       fetchPage: async (input, init) => {
@@ -234,7 +234,7 @@ describe("Google Places client", () => {
       },
     });
 
-    const photo = await places.photo("places/ChIJcafe/photos/first");
+    const photo = await places.photo("places/ChIJcafe/photos/first", 1600);
 
     expect([...photo]).toEqual([255, 216, 255]);
     expect(sent.map((request) => request.url)).toEqual([
@@ -247,7 +247,7 @@ describe("Google Places client", () => {
     const google = fakeGoogle({ error: { message: "Photo not found" } }, 404);
     const places = createGooglePlaces("maps-key", { fetchPage: google.fetchPage });
 
-    await expect(places.photo("places/ChIJcafe/photos/gone")).rejects.toThrow(
+    await expect(places.photo("places/ChIJcafe/photos/gone", 1600)).rejects.toThrow(
       /^Google Places answered 404: Photo not found$/,
     );
   });

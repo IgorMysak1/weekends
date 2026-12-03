@@ -33,7 +33,7 @@ export type NearbySearch = {
 export interface PlacesClient {
   nearby(search: NearbySearch): Promise<NearbyPlace[]>;
   details(placeId: string, languageCode: string | null): Promise<PlaceDetails>;
-  photo(name: string): Promise<Uint8Array>;
+  photo(name: string, maxPixels: number): Promise<Uint8Array>;
 }
 
 export const FOOD_AND_DRINK_TYPES = [

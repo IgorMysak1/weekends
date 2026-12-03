@@ -33,7 +33,13 @@ import {
   startOnboarding,
 } from "./onboarding.js";
 import { type FetchPage, readMenuSite } from "./menu-site.js";
-import { MAX_MAPS_PHOTOS, pickMenuPhotos } from "./maps-menu-photos.js";
+import {
+  loadMapsPhoto,
+  MAX_MAPS_PHOTOS,
+  mapsPhotoId,
+  PICKING_PHOTO_PIXELS,
+  pickMenuPhotos,
+} from "./maps-menu-photos.js";
 import {
   awaitMenuFor,
   findMenuLink,
@@ -187,7 +193,7 @@ export function createBot({
       context,
       menuToRead(session),
       profile,
-      fromMaps ? places.photo : download,
+      fromMaps ? (photoId) => loadMapsPhoto(places, photoId) : download,
     );
     await markMenuAnswered(database, session.id, menu);
     return menu;
@@ -324,7 +330,7 @@ export function createBot({
   const openFoundMenu = async (
     context: BotContext,
     newMenu: FoundPlaceMenu,
-    downloadFound: DownloadFile = places.photo,
+    downloadFound: DownloadFile = (photoId) => loadMapsPhoto(places, photoId),
   ): Promise<BotReply | undefined> => {
     if (!(await isOnboardingFinished(database, context.user.id))) {
       return menuReply(
@@ -391,7 +397,7 @@ export function createBot({
     const downloaded = await Promise.all(
       names.map(async (name) => {
         try {
-          return { name, data: await places.photo(name) };
+          return { name, data: await places.photo(name, PICKING_PHOTO_PIXELS) };
         } catch (error) {
           console.error("Could not download a Maps photo", error);
           return undefined;
@@ -400,14 +406,24 @@ export function createBot({
     );
     const photos = downloaded.filter((photo) => photo !== undefined);
     const picked = await pickMenuPhotos({ ai, place, photos: photos.map((photo) => photo.data) });
-    const menuPhotos = picked.flatMap((index) => photos[index] ?? []);
+    const menuPhotos = picked.flatMap(({ index, area }) => {
+      const photo = photos[index];
+      return photo
+        ? [{ ...photo, id: mapsPhotoId(photo.name, area), cropped: area !== undefined }]
+        : [];
+    });
     if (menuPhotos.length === 0) return undefined;
-    const photoNames = menuPhotos.map((photo) => photo.name);
-    const byName = new Map(menuPhotos.map((photo) => [photo.name, photo.data]));
+    const whole = new Map(
+      menuPhotos.filter((photo) => !photo.cropped).map((photo) => [photo.id, photo.data]),
+    );
     return openFoundMenu(
       context,
-      { source: "mapsPhotos", photoNames, googlePlaceId: place.id },
-      async (name) => byName.get(name) ?? places.photo(name),
+      {
+        source: "mapsPhotos",
+        photoNames: menuPhotos.map((photo) => photo.id),
+        googlePlaceId: place.id,
+      },
+      async (photoId) => whole.get(photoId) ?? loadMapsPhoto(places, photoId),
     );
   };
 
