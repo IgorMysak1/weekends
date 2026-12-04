@@ -1,5 +1,11 @@
 import { createBot } from "./bot.js";
 import { createClaudeProvider } from "./claude-provider.js";
+import {
+  conversationLogFile,
+  loggedAi,
+  loggedPlaces,
+  loggedTranscriber,
+} from "./conversation-log.js";
 import { loadConfig } from "./config.js";
 import { closeDatabase, connectDatabase } from "./database/client.js";
 import { runMigrations } from "./database/migrate.js";
@@ -12,13 +18,19 @@ const database = connectDatabase(config.databaseUrl);
 await runMigrations(database);
 console.log("Database connected, migrations applied");
 
+const log = config.conversationLog ? conversationLogFile(config.conversationLog) : undefined;
+const ai = createClaudeProvider(config.anthropicApiKey);
+const places = createGooglePlaces(config.googleMapsApiKey);
+const transcriber = config.openaiApiKey ? createOpenAiTranscriber(config.openaiApiKey) : undefined;
 const bot = createBot({
   token: config.botToken,
   database,
-  ai: createClaudeProvider(config.anthropicApiKey),
-  places: createGooglePlaces(config.googleMapsApiKey),
-  transcriber: config.openaiApiKey ? createOpenAiTranscriber(config.openaiApiKey) : undefined,
+  ai: log ? loggedAi(ai, log) : ai,
+  places: log ? loggedPlaces(places, log) : places,
+  transcriber: log && transcriber ? loggedTranscriber(transcriber, log) : transcriber,
+  conversationLog: log,
 });
+if (config.conversationLog) console.log(`Writing the conversation to ${config.conversationLog}`);
 bot.catch((error) =>
   console.error("Error while handling update", error.ctx.update.update_id, error.error),
 );

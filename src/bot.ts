@@ -3,6 +3,7 @@ import type { BotFullInfo, ReplyKeyboardRemove } from "grammy/types";
 import type { AiProvider, OnText } from "./ai-provider.js";
 import { type AlbumCollector, createAlbumCollector } from "./album-collector.js";
 import { type BackgroundTasks, createBackgroundTasks } from "./background-tasks.js";
+import { logBotConversation, type WriteLine } from "./conversation-log.js";
 import type { Database } from "./database/client.js";
 import type { MenuSession, User } from "./database/schema.js";
 import type { FoodProfile } from "./food-profile.js";
@@ -117,6 +118,7 @@ export type BotDependencies = {
   fetchPage?: FetchPage;
   menuPreparations?: BackgroundTasks<Menu>;
   transcriber?: Transcriber;
+  conversationLog?: WriteLine;
 };
 
 const DEFAULT_DRAFT_UPDATE_INTERVAL_MILLISECONDS = 600;
@@ -135,8 +137,10 @@ export function createBot({
   fetchPage = createPublicFetch(),
   menuPreparations = createBackgroundTasks<Menu>(),
   transcriber,
+  conversationLog,
 }: BotDependencies): Bot<BotContext> {
   const bot = new Bot<BotContext>(token, { botInfo });
+  if (conversationLog) logBotConversation(bot, conversationLog);
   const lastLocations = new Map<number, Coordinates>();
   const lastNamedPlaces = new Map<number, NamedPlaces>();
   const lastExchanges = new Map<number, { messages: SessionMessage[]; at: number }>();
