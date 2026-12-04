@@ -3,8 +3,13 @@ import type { BotFullInfo, ReplyKeyboardRemove } from "grammy/types";
 import { type AiProvider, type OnText, totalTokens } from "./ai-provider.js";
 import { type AlbumCollector, createAlbumCollector } from "./album-collector.js";
 import { type BackgroundTasks, createBackgroundTasks } from "./background-tasks.js";
-import { type CurrentMenu, type HeldLocation, isRecent, placeLines } from "./chat-state.js";
-import { type EarlierMenu, type PlaceSearch, takeChatTurn, type TurnOutcome } from "./chat-turn.js";
+import { type CurrentMenu, type HeldLocation, isRecent, placeLines } from "./conversation-state.js";
+import {
+  type EarlierMenu,
+  type PlaceSearch,
+  takeConversationTurn,
+  type TurnOutcome,
+} from "./conversation-turn.js";
 import {
   compactConversation,
   type ConversationEntry,
@@ -843,7 +848,7 @@ export function createBot({
     const found: { named?: NamedPlaces } = {};
     let turn: TurnOutcome | undefined;
     await replyWithDraft(context, async (onText): Promise<BotReply> => {
-      turn = await takeChatTurn({
+      turn = await takeConversationTurn({
         database,
         ai,
         user: context.user,

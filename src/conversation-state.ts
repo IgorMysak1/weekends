@@ -15,7 +15,7 @@ export type CurrentMenu = {
   judgedForOlderProfile: boolean;
 };
 
-export type ChatState = {
+export type ConversationState = {
   profile: FoodProfile;
   currentMenu?: CurrentMenu;
   currentPlace?: ShownPlace;
@@ -43,7 +43,7 @@ export function placeLines(places: ShownPlace[], { withRating = false } = {}): s
     .join("\n");
 }
 
-export function stateBlock(state: ChatState): string {
+export function stateBlock(state: ConversationState): string {
   const { currentMenu, currentPlace, placeList, location, nextStep } = state;
   return [
     STATE_HEADING,

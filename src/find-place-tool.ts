@@ -1,5 +1,5 @@
 import type { AiTool } from "./ai-provider.js";
-import { placeLines } from "./chat-state.js";
+import { placeLines } from "./conversation-state.js";
 import type { ShownPlace } from "./database/schema.js";
 
 export const FIND_PLACE_TOOL: AiTool = {

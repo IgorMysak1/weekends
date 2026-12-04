@@ -75,7 +75,7 @@ Lint rules beyond oxlint's defaults (`.oxlintrc.json`):
 ## Database changes
 
 1. Define tables in `src/database/schema.ts`.
-2. `npm run database:generate -- --name <what-changed>` writes a SQL migration to `drizzle/`. Commit it.
+2. `npm run database:generate -- --name <what-changed>` writes a SQL migration to `drizzle/`. Commit it. drizzle-kit only changes the shape of tables, so when existing rows need filling in (for example a new column copied from another), add that `UPDATE` by hand at the end of the generated migration, as in `drizzle/0013_conversation.sql`.
 3. Migrations run automatically when the app starts, both locally and on every Railway deploy. `npm run database:migrate` runs them by hand.
 
 ## Deploy (Railway)

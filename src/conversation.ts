@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt, isNotNull, lt, sql } from "drizzle-orm";
-import { RECENT_MILLISECONDS } from "./chat-state.js";
+import { RECENT_MILLISECONDS } from "./conversation-state.js";
 import type { AiContent, AiMessage, AiProvider, AiRequest } from "./ai-provider.js";
 import type { Database } from "./database/client.js";
 import {

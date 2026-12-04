@@ -1,5 +1,5 @@
 import type { AiProvider, AiRequest, AiResponse, AiToolCall, AiUsage } from "../src/ai-provider.js";
-import { STATE_HEADING } from "../src/chat-state.js";
+import { STATE_HEADING } from "../src/conversation-state.js";
 import { FIND_PLACE_TOOL, type PlaceQuery } from "../src/find-place-tool.js";
 import { MENU_RECEIVED_TOOL, RECOMMEND_FROM_MENU_TOOL } from "../src/menu-received-tool.js";
 import { DESCRIBE_ITEMS_TOOL } from "../src/menu-preparation.js";

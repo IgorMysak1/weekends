@@ -3,7 +3,7 @@ import type { AiProvider } from "../src/ai-provider.js";
 import { createAlbumCollector } from "../src/album-collector.js";
 import { createBackgroundTasks } from "../src/background-tasks.js";
 import { createBot } from "../src/bot.js";
-import type { HeldLocation } from "../src/chat-state.js";
+import type { HeldLocation } from "../src/conversation-state.js";
 import type { Menu } from "../src/menu.js";
 import type { Coordinates, PlacesClient } from "../src/places.js";
 import { sweepInactiveUsers } from "../src/inactivity-sweep.js";

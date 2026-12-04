@@ -1,4 +1,4 @@
-import type { CurrentMenu } from "./chat-state.js";
+import type { CurrentMenu } from "./conversation-state.js";
 import { type FoodProfile, nextQuestions, type RequiredField } from "./food-profile.js";
 import { PLACE_RULES } from "./find-place-tool.js";
 import { EARLIER_MENU_RULE, MENU_RECEIVED_RULE, MENU_WISH_RULE } from "./menu-received-tool.js";

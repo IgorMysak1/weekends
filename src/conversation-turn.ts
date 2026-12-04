@@ -6,7 +6,7 @@ import type {
   AiUsage,
   OnText,
 } from "./ai-provider.js";
-import { type CurrentMenu, type HeldLocation, isRecent, stateBlock } from "./chat-state.js";
+import { type CurrentMenu, type HeldLocation, isRecent, stateBlock } from "./conversation-state.js";
 import { conversationForAi, currentPlace, lastPlaceList } from "./conversation.js";
 import type { Database } from "./database/client.js";
 import type { ShownPlace, User } from "./database/schema.js";
@@ -56,7 +56,7 @@ const ONBOARDING_TOOLS = [
   ORDER_PLACE_LIST_TOOL,
   PICK_PLACE_TOOL,
 ];
-const CHAT_TOOLS = [...ONBOARDING_TOOLS, RECOMMEND_FROM_MENU_TOOL, OPEN_EARLIER_MENU_TOOL];
+const CONVERSATION_TOOLS = [...ONBOARDING_TOOLS, RECOMMEND_FROM_MENU_TOOL, OPEN_EARLIER_MENU_TOOL];
 
 export type PlaceSearch = { found: ShownPlace[] } | { problem: string; fallback: string };
 export type EarlierMenu = CurrentMenu | { problem: string };
@@ -66,7 +66,7 @@ export type TurnHelpers = {
   openEarlierMenu(place: string): Promise<EarlierMenu>;
 };
 
-export type ChatTurn = {
+export type ConversationTurn = {
   database: Database;
   ai: AiProvider;
   user: User;
@@ -90,18 +90,18 @@ export type TurnOutcome = {
 
 type Mode = {
   system: string;
-  tools: typeof CHAT_TOOLS;
+  tools: typeof CONVERSATION_TOOLS;
   progressNote: (profile: FoodProfile, clarificationPending: boolean) => string;
 };
 
-export async function takeChatTurn(turn: ChatTurn): Promise<TurnOutcome> {
+export async function takeConversationTurn(turn: ConversationTurn): Promise<TurnOutcome> {
   const { database, user } = turn;
   const finished = await isOnboardingFinished(database, user.id);
   const pendingAtStart = finished ? false : await isClarificationPending(database, user.id);
   const mode: Mode = finished
     ? {
         system: profileChatSystemPrompt(user.languageCode),
-        tools: CHAT_TOOLS,
+        tools: CONVERSATION_TOOLS,
         progressNote: () => "Saved. Now confirm briefly what changed.",
       }
     : {
@@ -138,7 +138,7 @@ export async function takeChatTurn(turn: ChatTurn): Promise<TurnOutcome> {
 }
 
 async function runTurn(
-  { database, ai, user, onText, currentMenu, location, helpers }: ChatTurn,
+  { database, ai, user, onText, currentMenu, location, helpers }: ConversationTurn,
   mode: Mode,
   pendingAtStart: boolean,
   finished: boolean,
