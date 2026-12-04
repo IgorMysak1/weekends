@@ -910,6 +910,77 @@ describe("Picking a Place", () => {
     });
   });
 
+  it.each(["application/pdf", "application/octet-stream"])(
+    "reads a menu PDF the Place's website links to, served as %s, sending the whole file to the AI",
+    async (contentType) => {
+      await givenAnnsFoodProfile(completeProfile);
+      const pdfUrl = "https://a.storyblok.com/f/1/x/louvre-menu-2026-08.pdf";
+      const pdf = new Uint8Array(Buffer.from("%PDF-1.7 Café Louvre menu"));
+      const ai = scriptedAi(
+        findsMenu({ url: pdfUrl, belongsBy: "linked_from_website" }),
+        readsMenu(louvreMenu),
+        describesItems([]),
+      );
+      const places = fakePlaces({
+        nearby: { 25: [placeNear("cafe-1", "Café Louvre", 12)] },
+        details: { "cafe-1": louvre },
+      });
+      const bot = createTestBot({
+        ai,
+        places,
+        pages: { [pdfUrl]: { contentType, body: pdf } },
+      });
+      await afterLocationShared(bot, places);
+
+      await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+      await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
+      await bot.settle();
+
+      expect(ai.requests[1]?.messages[0]?.content).toContainEqual({
+        type: "document",
+        mediaType: "application/pdf",
+        data: Buffer.from(pdf).toString("base64"),
+      });
+      expect(editedTexts(bot).at(-1)).toEqual(
+        expect.stringContaining(`📗 Fresh menu from <a href="${pdfUrl}">a.storyblok.com</a>`),
+      );
+      expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
+        url: pdfUrl,
+        menuSource: "linked_from_website",
+      });
+      expect(await findMenuLink(testDatabase(), "cafe-1")).toMatchObject({ url: pdfUrl });
+    },
+  );
+
+  it("searches once more without a menu page it couldn't read, before the Maps photos", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const emptyMenuUrl = "https://www.cafelouvre.cz/dine-in-menu";
+    const { ai, bot } = await louvreBot(
+      findsMenu({ url: emptyMenuUrl, belongsBy: "own_website" }),
+      menuUnreadable(),
+      findsMenu({ url: louvreMenuUrl, belongsBy: "own_website" }),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
+    await bot.settle();
+
+    const secondSearch = ai.requests[2];
+    expect(secondSearch?.webSearch).toBeDefined();
+    expect(secondSearch?.messages[0]?.content).toEqual(
+      expect.stringContaining(`These pages were tried and have no readable menu:\n${emptyMenuUrl}`),
+    );
+    expect(editedTexts(bot)).toEqual([
+      '📖 Found the menu on <a href="https://www.cafelouvre.cz/dine-in-menu">cafelouvre.cz</a>, reading it…',
+      "🔎 Looking for the menu of <b>Café Louvre</b> online…",
+      '📖 Found the menu on <a href="https://www.cafelouvre.cz/menu">cafelouvre.cz</a>, reading it…',
+      louvreSummary,
+    ]);
+    expect(await findMenuLink(testDatabase(), "cafe-1")).toMatchObject({ url: louvreMenuUrl });
+  });
+
   it("replaces the active Menu Session with the one it found", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const earlier = await saveMenu(
@@ -1177,6 +1248,28 @@ describe("Menus from photos on Google Maps", () => {
     });
     return { ai, places, bot: createTestBot({ ai, places }) };
   }
+
+  it("searches only twice before the Maps photos, and never reads the same page again", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { ai, bot } = louvreWithPhotosBot(
+      findsMenu({ url: louvreMenuUrl, belongsBy: "own_website" }),
+      menuUnreadable(),
+      findsMenu({ url: louvreMenuUrl, belongsBy: "own_website" }),
+      picksMenuPhotos([]),
+    );
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
+    await bot.settle();
+
+    expect(ai.requests.map((request) => request.tools[0]?.name)).toEqual([
+      "menu_found",
+      "read_menu",
+      "menu_found",
+      "menu_photos",
+    ]);
+    expect(editedTexts(bot).at(-1)).toEqual(expect.stringContaining("I couldn't find the menu"));
+  });
 
   it("reads only the Maps photos that show the menu when the web search finds nothing", async () => {
     await givenAnnsFoodProfile(completeProfile);

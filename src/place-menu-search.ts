@@ -52,12 +52,15 @@ const MENU_MATCHES = ["street", "phone", "listed_link"] as const;
 export const MENU_FOUND_TOOL: AiTool = {
   name: "menu_found",
   description:
-    "Call this once you've found and checked the Place's menu page. The app reads the menu from it.",
+    "Call this once you've found and checked the Place's menu page or PDF. The app reads the menu from it.",
   inputSchema: {
     type: "object",
     additionalProperties: false,
     properties: {
-      url: { type: "string", description: "The menu page itself, as you opened it." },
+      url: {
+        type: "string",
+        description: "The menu page or PDF itself, as you opened it.",
+      },
       belongsBy: {
         type: "string",
         enum: PLACE_MENU_SOURCES,
@@ -113,13 +116,15 @@ export type FoundMenu = { url: string; source: PlaceMenuSource };
 export async function findPlaceMenu({
   ai,
   place,
+  tried,
 }: {
   ai: AiProvider;
   place: PlaceDetails;
+  tried: string[];
 }): Promise<FoundMenu | undefined> {
   const response = await ai.respond({
     system: SYSTEM_PROMPT,
-    messages: [{ role: "user", content: placeFacts(place) }],
+    messages: [{ role: "user", content: [placeFacts(place), ...triedPages(tried)].join("\n\n") }],
     tools: [MENU_FOUND_TOOL, MENU_NOT_FOUND_TOOL],
     webSearch: { blockedDomains: BLOCKED_MENU_DOMAINS },
   });
@@ -198,6 +203,17 @@ function sameSite(url: string, website: string): boolean {
   return host === own || host.endsWith(`.${own}`) || own.endsWith(`.${host}`);
 }
 
+function triedPages(tried: string[]): string[] {
+  if (tried.length === 0) return [];
+  return [
+    [
+      "These pages were tried and have no readable menu:",
+      ...tried,
+      "Never give them again: find another page, or a PDF of the menu.",
+    ].join("\n"),
+  ];
+}
+
 function placeFacts(place: PlaceDetails): string {
   const facts = [
     ["Name", place.name],
@@ -223,6 +239,8 @@ const SYSTEM_PROMPT = [
   "",
   "Never use delivery or ordering services (Glovo, Wolt, Bolt Food, Uber Eats, Foodpanda and the like) or review and aggregator sites (Tripadvisor, Yelp, Restaurant Guru and the like): their prices and items differ from the Place's.",
   "Menus are often a few clicks deep: behind a Menu link in the navigation or burger menu, or split into tabs per category. Open those links and give the page that holds the menu itself, not the home page, unless the menu is on the home page.",
-  "Prefer the page with the full, current menu (food and drinks) over a single dish or an old PDF.",
+  "Open the page before you give it, and give it only if it shows the dishes themselves, with their prices. A page with only section names (Starters, Nigiri, Drinks), a menu that appears only after the page runs scripts in a browser, or a booking or ordering form doesn't count: look further.",
+  'Many Places publish their menu as PDF files, behind links such as "Other menus", "Download menu" or "Menu (PDF)", on their own site or on a file host the site links to. A PDF of the current main menu counts (linked_from_website when it\'s on a file host): give its own link, ending in .pdf.',
+  "Prefer the full, current main menu (food and drinks) over a single dish, a lunch, kids', group or seasonal menu, or a PDF from an earlier year or season.",
   "When you've found a page that counts, call menu_found. When none does, call menu_not_found. Write nothing else.",
 ].join("\n");

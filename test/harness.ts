@@ -21,6 +21,8 @@ const botInfo = {
   username: "weekends_test_bot",
 } as BotFullInfo;
 
+export type ServedFile = { contentType: string; body: Uint8Array };
+
 export function createTestBot({
   ai = scriptedAi(),
   pages = {},
@@ -29,7 +31,7 @@ export function createTestBot({
   blockedChats = [],
 }: {
   ai?: AiProvider;
-  pages?: Record<string, string | Uint8Array>;
+  pages?: Record<string, string | Uint8Array | ServedFile>;
   transcriber?: Transcriber;
   places?: PlacesClient;
   blockedChats?: number[];
@@ -57,6 +59,11 @@ export function createTestBot({
       fetchedPages.push(String(url));
       const page = pages[String(url)];
       if (page === undefined) return new Response("Not found", { status: 404 });
+      if (typeof page === "object" && "contentType" in page) {
+        return new Response(new Uint8Array(page.body), {
+          headers: { "content-type": page.contentType },
+        });
+      }
       if (typeof page !== "string") {
         return new Response(new Uint8Array(page), { headers: { "content-type": "image/png" } });
       }

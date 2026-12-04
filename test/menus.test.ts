@@ -278,6 +278,29 @@ describe("Menu → summary", () => {
     ]);
   });
 
+  it("keeps every size's price of an item and still sums up the price range", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { bot } = await botWithMenu(
+      {
+        place: { name: "Sticks'n'Sushi" },
+        categories: [
+          {
+            name: "Nigiri",
+            part: "food",
+            items: [
+              { name: "Shake Yaki", price: "80 Kč / 2 pcs 155 Kč" },
+              { name: "Shake New York", price: "80 Kč / 2 pcs 155 Kč" },
+              { name: "Wagyu Aburi", price: "295 Kč" },
+            ],
+          },
+        ],
+      },
+      describesItems([]),
+    );
+
+    expect(sentTexts(bot)[0]).toContain("\n💰 Dishes: 80–295 Kč\n");
+  });
+
   it("reads ChoiceQR prices in minor units, minding typos, and hides prices of zero", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const link = "https://cafe.choiceqr.com/menu/section:menu/breakfasts";

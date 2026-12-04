@@ -111,6 +111,7 @@ type FoundPlaceMenu = Extract<NewMenu, { source: "url" | "mapsPhotos" }>;
 const NO_KEYBOARD: ReplyKeyboardRemove = { remove_keyboard: true };
 
 const COMPACTION_THRESHOLD_TOKENS = 10_000;
+const MAX_MENU_SEARCHES = 2;
 
 function replied(text: string): ConversationEntry {
   return { kind: "reply", content: text };
@@ -444,14 +445,18 @@ export function createBot({
       if (!reply) await forgetMenuLink(database, place.id);
       return reply;
     };
+    const tried: string[] = [];
     const remembered = await findMenuLink(database, place.id);
     if (remembered) {
+      tried.push(remembered.url);
       const reply = await openLink({ url: remembered.url, source: remembered.menuSource });
       if (reply) return reply;
-      await updateStatus(messages.searchingMenu(escapeHtml(place.name)));
     }
-    const found = await findPlaceMenu({ ai, place });
-    if (found && found.url !== remembered?.url) {
+    for (let search = 0; search < MAX_MENU_SEARCHES; search++) {
+      if (tried.length > 0) await updateStatus(messages.searchingMenu(escapeHtml(place.name)));
+      const found = await findPlaceMenu({ ai, place, tried });
+      if (!found || tried.includes(found.url)) break;
+      tried.push(found.url);
       await rememberMenuLink(database, {
         googlePlaceId: place.id,
         placeName: place.name,

@@ -194,7 +194,7 @@ export const READ_MENU_TOOL: AiTool = {
                   price: {
                     type: "string",
                     description:
-                      'The amount, then the currency label, e.g. "240 Kč" or "+10 Kč" for an add-on, even when the menu shows the currency only once.',
+                      'The amount, then the currency label, e.g. "240 Kč" or "+10 Kč" for an add-on, even when the menu shows the currency only once. When the menu gives several sizes or portions, keep them all, smallest first, e.g. "80 Kč / 2 pcs 155 Kč" or "130 Kč / bottle 800 Kč".',
                   },
                   details: {
                     type: "string",
@@ -281,6 +281,10 @@ async function readMenuContent({
     const site = await readSite(toRead.url);
     const system = readingSystemPrompt(profile, languageCode);
     if (site && site.dishes.length > 0) return describeSiteMenu(ai, site, system);
+    if (site && site.documents.length > 0) {
+      const intro = `Here's the menu from ${toRead.url}, as a PDF. It may hold several menus (food, drinks, desserts): include every item of each once.`;
+      return extractMenu(ai, documentContent(site.documents, intro), site.missing, system);
+    }
     if (site && site.images.length > 0) {
       const intro = `The menu page ${toRead.url} shows its menu as pictures. They may include pictures that aren't the menu, and the same item twice: include each item once.`;
       return extractMenu(ai, photoContent(site.images, intro), site.missing, system);
@@ -311,6 +315,17 @@ async function readMenuContent({
     [],
     readingSystemPrompt(profile, languageCode),
   );
+}
+
+function documentContent(documents: Uint8Array[], intro: string): AiContent[] {
+  return [
+    { type: "text", text: intro },
+    ...documents.map((document) => ({
+      type: "document" as const,
+      mediaType: "application/pdf" as const,
+      data: Buffer.from(document).toString("base64"),
+    })),
+  ];
 }
 
 function photoContent(photos: Uint8Array[], intro: string): AiContent[] {

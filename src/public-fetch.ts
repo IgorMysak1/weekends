@@ -5,6 +5,15 @@ import { Agent, fetch as undiciFetch } from "undici";
 
 const MAX_REDIRECTS = 5;
 const MAX_PAGE_BYTES = 5_000_000;
+const MAX_PDF_BYTES = 20_000_000;
+const PDF_TYPE = "application/pdf";
+
+export function isPdf(contentType: string, url: string): boolean {
+  if (contentType.startsWith(PDF_TYPE)) return true;
+  return (
+    contentType.includes("octet-stream") && new URL(url).pathname.toLowerCase().endsWith(".pdf")
+  );
+}
 
 type FetchPage = typeof fetch;
 export type LookupAddresses = (hostname: string) => Promise<string[]>;
@@ -94,15 +103,17 @@ function isPrivate(address: string): boolean {
 }
 
 async function limited(response: Response, url: string): Promise<Response> {
+  const contentType = response.headers.get("content-type") ?? "";
+  const maxBytes = isPdf(contentType, url) ? MAX_PDF_BYTES : MAX_PAGE_BYTES;
   const declared = Number(response.headers.get("content-length"));
-  if (declared > MAX_PAGE_BYTES) throw new Error(`${url} is too big`);
+  if (declared > maxBytes) throw new Error(`${url} is too big`);
   const chunks: Uint8Array[] = [];
   let size = 0;
   const reader = response.body?.getReader();
   for (let read = await reader?.read(); read && !read.done; read = await reader?.read()) {
     const { value } = read;
     size += value.byteLength;
-    if (size > MAX_PAGE_BYTES) {
+    if (size > maxBytes) {
       reader?.cancel().catch(() => {});
       throw new Error(`${url} is too big`);
     }

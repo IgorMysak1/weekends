@@ -80,10 +80,9 @@ function priceRange(items: MenuItem[]): string | undefined {
     const match = /\d[\d\s]*(?:[.,]\d+)?/.exec(item.price);
     if (!match) return [];
     const amount = Number(match[0].replaceAll(/\s/g, "").replace(",", "."));
-    const currency = item.price
-      .replace(match[0], "")
-      .replaceAll(/[\s,.-]+/g, " ")
-      .trim();
+    const before = item.price.slice(0, match.index);
+    const after = item.price.slice(match.index + match[0].length).split(/[/\d]/)[0] ?? "";
+    const currency = (before.trim() ? before : after).replaceAll(/[\s,.-]+/g, " ").trim();
     return Number.isFinite(amount) ? [{ amount, currency }] : [];
   });
   if (prices.length === 0) return undefined;

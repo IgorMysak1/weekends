@@ -1,4 +1,5 @@
 import { readableImage } from "./image-editing.js";
+import { isPdf } from "./public-fetch.js";
 import { type Dish, type MenuPage, type MenuTab, parseMenuPage } from "./menu-page.js";
 
 const MAX_PAGES = 25;
@@ -22,8 +23,11 @@ type ReadTab = { name?: string; url: string; page: MenuPage };
 type MissingTab = { name: string; reason: "unreadable" | "limit" };
 
 export async function readMenuSite(url: string, fetchPage: FetchPage): Promise<SiteMenu | null> {
-  const first = await loadPage(url, fetchPage);
+  const first = await loadPageOrPdf(url, fetchPage);
   if (!first) return null;
+  if (first instanceof Uint8Array) {
+    return { ...emptySiteMenu([], []), title: url, documents: [first] };
+  }
   const read: ReadTab[] = [{ name: first.currentTab, url, page: first }];
   const missing: MissingTab[] = [];
   const visited = new Set([url]);
@@ -40,7 +44,7 @@ export async function readMenuSite(url: string, fetchPage: FetchPage): Promise<S
     missing.push(...queue.slice(room).map((tab) => ({ name: tab.name, reason: "limit" as const })));
     const toFetch = queue.slice(0, room);
     const pages = await mapConcurrently(toFetch, CONCURRENT_FETCHES, (tab) =>
-      loadPage(tab.url, fetchPage),
+      loadHtmlPage(tab.url, fetchPage),
     );
     discovered = [];
     for (const [index, tab] of toFetch.entries()) {
@@ -86,15 +90,27 @@ async function loadImage(url: string, fetchPage: FetchPage): Promise<Uint8Array 
   }
 }
 
-async function loadPage(url: string, fetchPage: FetchPage): Promise<MenuPage | undefined> {
+async function loadHtmlPage(url: string, fetchPage: FetchPage): Promise<MenuPage | undefined> {
+  const loaded = await loadPageOrPdf(url, fetchPage);
+  return loaded instanceof Uint8Array ? undefined : loaded;
+}
+
+async function loadPageOrPdf(
+  url: string,
+  fetchPage: FetchPage,
+): Promise<MenuPage | Uint8Array | undefined> {
   try {
     const response = await fetchPage(url, {
-      headers: BROWSER_HEADERS,
+      headers: { ...BROWSER_HEADERS, Accept: `${BROWSER_HEADERS.Accept},application/pdf` },
       redirect: "follow",
       signal: AbortSignal.timeout(PAGE_TIMEOUT_MILLISECONDS),
     });
     if (!response.ok) return undefined;
-    if (!(response.headers.get("content-type") ?? "text/html").includes("html")) return undefined;
+    const contentType = response.headers.get("content-type") ?? "text/html";
+    if (isPdf(contentType, response.url || url)) {
+      return new Uint8Array(await response.arrayBuffer());
+    }
+    if (!contentType.includes("html")) return undefined;
     return parseMenuPage(await response.text(), response.url || url);
   } catch (error) {
     console.error("Could not read a menu page", url, error);
@@ -147,6 +163,7 @@ export type SiteMenu = {
   dishes: SiteDish[];
   texts: { name: string; text: string }[];
   images: Uint8Array[];
+  documents: Uint8Array[];
   missing: string[];
 };
 
@@ -187,6 +204,7 @@ function emptySiteMenu(read: ReadTab[], missing: MissingTab[]): SiteMenu {
     dishes: [],
     texts: [],
     images: [],
+    documents: [],
     missing: missing.map((tab) =>
       tab.reason === "unreadable" ? tab.name : `${tab.name} (not opened: too many pages)`,
     ),
