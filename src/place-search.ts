@@ -162,7 +162,14 @@ export function namedPlaceList(
 ): { text: string; keyboard: InlineKeyboard } {
   const messages = messagesFor(languageCode).places;
   const keyboard = new InlineKeyboard();
-  for (const place of found) {
+  const shown = searchedNear
+    ? found.toSorted(
+        (first, second) =>
+          distanceMeters(searchedNear, first.location) -
+          distanceMeters(searchedNear, second.location),
+      )
+    : found;
+  for (const place of shown) {
     const data = `named:${place.id}`;
     if (Buffer.byteLength(data) > MAX_CALLBACK_DATA_BYTES) continue;
     const twin = found.some((other) => other !== place && other.name === place.name);

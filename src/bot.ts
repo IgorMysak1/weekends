@@ -77,7 +77,11 @@ import type { Coordinates, PlaceDetails, PlacesClient, RememberedMenuSource } fr
 import { createPublicFetch } from "./public-fetch.js";
 import { recommend } from "./recommendation.js";
 import { startReplyDraft } from "./reply-draft.js";
-import { appendSessionHistory, loadSessionHistory } from "./session-history.js";
+import {
+  appendSessionHistory,
+  loadSessionHistory,
+  type SessionMessage,
+} from "./session-history.js";
 import { splitMessage } from "./split-message.js";
 import type { Transcriber } from "./transcriber.js";
 import { findOrCreateUser } from "./users.js";
@@ -117,6 +121,7 @@ export type BotDependencies = {
 
 const DEFAULT_DRAFT_UPDATE_INTERVAL_MILLISECONDS = 600;
 const ALBUM_WAIT_MILLISECONDS = 1500;
+const EXCHANGE_KEPT_MILLISECONDS = 30 * 60_000;
 
 export function createBot({
   token,
@@ -134,6 +139,13 @@ export function createBot({
   const bot = new Bot<BotContext>(token, { botInfo });
   const lastLocations = new Map<number, Coordinates>();
   const lastNamedPlaces = new Map<number, NamedPlaces>();
+  const lastExchanges = new Map<number, { messages: SessionMessage[]; at: number }>();
+  const earlierExchange = (userId: number): SessionMessage[] => {
+    const exchange = lastExchanges.get(userId);
+    return exchange && Date.now() - exchange.at < EXCHANGE_KEPT_MILLISECONDS
+      ? exchange.messages
+      : [];
+  };
   const download: DownloadFile =
     downloadFile ??
     (async (fileId) => {
@@ -663,37 +675,36 @@ export function createBot({
     const activeMenu = activeSession?.menu ?? undefined;
     await replyWithDraft(context, async (onText): Promise<BotReply> => {
       const reply = finished
-        ? await answerAfterOnboarding(
-            database,
-            ai,
-            context.user,
-            text,
-            onText,
-            activeSession && activeMenu
-              ? {
-                  placeName: activeMenu.place.name,
-                  menuText: menuAsText(activeMenu),
-                  judgedForOlderProfile:
-                    activeMenu.judgedFor !==
-                    profileFingerprint(await findFoodProfile(database, context.user.id)),
-                  history: await loadSessionHistory(database, activeSession.id),
-                }
-              : undefined,
+        ? await answerAfterOnboarding(database, ai, context.user, text, onText, {
+            activeMenu:
+              activeSession && activeMenu
+                ? {
+                    placeName: activeMenu.place.name,
+                    menuText: menuAsText(activeMenu),
+                    judgedForOlderProfile:
+                      activeMenu.judgedFor !==
+                      profileFingerprint(await findFoodProfile(database, context.user.id)),
+                    history: await loadSessionHistory(database, activeSession.id),
+                  }
+                : undefined,
             locationHeld,
-          )
+            earlier: earlierExchange(context.user.id),
+          })
         : await answerDuringOnboarding(database, ai, context.user, text, onText, locationHeld);
+      lastExchanges.delete(context.user.id);
       if (reply.placeQuery) return searchByName(context, reply.placeQuery);
       if (!finished && !reply.menuUrl && (await isOnboardingFinished(database, context.user.id))) {
         return { ...reply, keyboard: hereKeyboard(context.user.languageCode) };
       }
       if (!reply.menuUrl) {
         const answer = await followUpReply(context, reply, activeSession, activeMenu);
-        if (activeSession) {
-          await appendSessionHistory(database, activeSession.id, [
-            { role: "user", content: text },
-            { role: "assistant", content: answer.text },
-          ]);
-        }
+        const exchange: SessionMessage[] = [
+          { role: "user", content: text },
+          { role: "assistant", content: answer.text },
+        ];
+        if (activeSession) await appendSessionHistory(database, activeSession.id, exchange);
+        else if (finished)
+          lastExchanges.set(context.user.id, { messages: exchange, at: Date.now() });
         return answer;
       }
       const session = await saveMenu(

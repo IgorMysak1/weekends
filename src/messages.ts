@@ -251,7 +251,7 @@ const english: Translation = {
       `🔒 <b>${name}</b> is closed now. Should I still look for its menu, or do you want another place?`,
     unavailable:
       "😕 Sorry, I can't look up places right now. Send me a link to the menu or a photo of it 📸",
-    distance: (meters) => `${meters} m`,
+    distance: (meters) => (meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${meters} m`),
     todayHours: (hours) => `Today: ${hours}`,
     openNow: "open now",
     closedNow: "closed now",
@@ -428,7 +428,8 @@ const ukrainian: Translation = {
       `🔒 <b>${name}</b> зараз зачинено. Все одно пошукати меню чи обереш інший заклад?`,
     unavailable:
       "😕 Вибач, зараз я не можу шукати заклади. Надішли мені посилання на меню або його фото 📸",
-    distance: (meters) => `${meters} м`,
+    distance: (meters) =>
+      meters >= 1000 ? `${(meters / 1000).toFixed(1).replace(".", ",")} км` : `${meters} м`,
     todayHours: (hours) => `Сьогодні: ${hours}`,
     openNow: "зараз відчинено",
     closedNow: "зараз зачинено",

@@ -119,20 +119,25 @@ export async function answerDuringOnboarding(
   return { text: reply };
 }
 
+export type ChatAfterOnboarding = {
+  activeMenu?: ActiveMenu;
+  locationHeld: boolean;
+  earlier?: AiMessage[];
+};
+
 export async function answerAfterOnboarding(
   database: Database,
   ai: AiProvider,
   user: User,
   text: string,
-  onText?: OnText,
-  activeMenu?: ActiveMenu,
-  locationHeld = false,
+  onText: OnText | undefined,
+  { activeMenu, locationHeld, earlier = [] }: ChatAfterOnboarding,
 ): Promise<OnboardingReply> {
   const turn = await runProfileTurn({
     database,
     ai,
     user,
-    messages: [...(activeMenu?.history ?? []), { role: "user", content: text }],
+    messages: [...(activeMenu?.history ?? earlier), { role: "user", content: text }],
     clarificationPending: false,
     tools: activeMenu ? [RECOMMEND_FROM_MENU_TOOL] : [],
     systemPrompt: (profile) =>

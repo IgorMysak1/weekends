@@ -1495,12 +1495,33 @@ describe("Place Search by name", () => {
     expect(sentTexts(bot)).toEqual(["Which city is Kofeinia in?"]);
   });
 
-  it("searches near the location the bot holds when the User names no place, showing twins' distance", async () => {
+  it("searches once the User answers the question with just the city", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const places = fakePlaces({ named: { "Kofeinia, Kyiv": [{ ...lokal, name: "Kofeinia" }] } });
+    const ai = scriptedAi(
+      findsPlace({ place: "Kofeinia" }),
+      says("Which city is Kofeinia in?"),
+      findsPlace({ place: "Kofeinia", near: "Kyiv" }),
+    );
+    const bot = createTestBot({ ai, places });
+    await bot.sendUpdate(textUpdate("what's good at Kofeinia?", englishAnn));
+
+    await bot.sendUpdate(textUpdate("Kyiv", englishAnn));
+
+    expect(ai.requests[2]?.messages).toEqual([
+      { role: "user", content: "what's good at Kofeinia?" },
+      { role: "assistant", content: "Which city is Kofeinia in?" },
+      { role: "user", content: "Kyiv" },
+    ]);
+    expect(buttonData(bot)).toEqual([["Kofeinia", "named:lokal-1"]]);
+  });
+
+  it("searches near the location the bot holds when the User gives no location, nearest first, with twins' distance", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const places = fakePlaces({
       named: {
         Starbucks: [
-          placeNear("sb-far", "Starbucks", 900, "Wenceslas Square"),
+          placeNear("sb-far", "Starbucks", 1500, "Wenceslas Square"),
           placeNear("sb-near", "Starbucks", 300, "Národní"),
           placeNear("cafe-1", "Café Louvre", 12),
         ],
@@ -1515,9 +1536,9 @@ describe("Place Search by name", () => {
       { query: "Starbucks", near: annsSpot, languageCode: "en" },
     ]);
     expect(buttonData(bot)).toEqual([
-      ["Starbucks · 900 m", "named:sb-far"],
-      ["Starbucks · 300 m", "named:sb-near"],
       ["Café Louvre", "named:cafe-1"],
+      ["Starbucks · 300 m", "named:sb-near"],
+      ["Starbucks · 1.5 km", "named:sb-far"],
     ]);
   });
 
