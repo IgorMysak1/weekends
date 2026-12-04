@@ -7,6 +7,7 @@ import { sql } from "drizzle-orm";
 import { findActiveMenuSession, saveMenu } from "../src/menu-sessions.js";
 import { findMenuLink, rememberMenuLink } from "../src/place-menu-links.js";
 import {
+  conversationIn,
   describesItems,
   findsMenu,
   findsNoMenu,
@@ -1491,7 +1492,7 @@ describe("Menu links Users send for a Place", () => {
 });
 
 async function louvreByName(...script: Parameters<typeof scriptedAi>) {
-  const ai = scriptedAi(findsPlace({ place: "Café Louvre", near: "Prague" }), ...script);
+  const ai = scriptedAi(findsPlace({ place: "Café Louvre", near: "Prague" }), says(""), ...script);
   const places = fakePlaces({
     named: { "Café Louvre, Prague": [placeNear("cafe-1", "Café Louvre", 12)] },
     details: { "cafe-1": louvre },
@@ -1513,10 +1514,8 @@ describe("Place Search by name", () => {
   it("searches for a Place the User names with its city and lists the matches as name-only buttons", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const places = fakePlaces({ named: { "Lokál, Prague": [lokal] } });
-    const bot = createTestBot({
-      ai: scriptedAi(findsPlace({ place: "Lokál", near: "Prague" })),
-      places,
-    });
+    const ai = scriptedAi(findsPlace({ place: "Lokál", near: "Prague" }), says(""));
+    const bot = createTestBot({ ai, places });
 
     await bot.sendUpdate(textUpdate("menu of Lokál in Prague", englishAnn));
 
@@ -1544,16 +1543,17 @@ describe("Place Search by name", () => {
       findsPlace({ place: "Kofeinia" }),
       says("Which city is Kofeinia in?"),
       findsPlace({ place: "Kofeinia", near: "Kyiv" }),
+      says(""),
     );
     const bot = createTestBot({ ai, places });
     await bot.sendUpdate(textUpdate("what's good at Kofeinia?", englishAnn));
 
     await bot.sendUpdate(textUpdate("Kyiv", englishAnn));
 
-    expect(ai.requests[2]?.messages).toEqual([
-      { role: "user", content: "what's good at Kofeinia?" },
-      { role: "assistant", content: "Which city is Kofeinia in?" },
-      { role: "user", content: "Kyiv" },
+    expect(conversationIn(ai.requests[2])).toEqual([
+      "user: what's good at Kofeinia?",
+      "assistant: Which city is Kofeinia in?",
+      "user: Kyiv",
     ]);
     expect(buttonData(bot)).toEqual([["Kofeinia", "named:lokal-1"]]);
   });
@@ -1569,7 +1569,10 @@ describe("Place Search by name", () => {
         ],
       },
     });
-    const bot = createTestBot({ ai: scriptedAi(findsPlace({ place: "Starbucks" })), places });
+    const bot = createTestBot({
+      ai: scriptedAi(findsPlace({ place: "Starbucks" }), says("")),
+      places,
+    });
     await afterLocationShared(bot, places);
 
     await bot.sendUpdate(textUpdate("menu of the Starbucks", englishAnn));
@@ -1595,7 +1598,7 @@ describe("Place Search by name", () => {
       },
     });
     const bot = createTestBot({
-      ai: scriptedAi(findsPlace({ place: "Kofeinia", near: "Kyiv" })),
+      ai: scriptedAi(findsPlace({ place: "Kofeinia", near: "Kyiv" }), says("")),
       places,
     });
 
@@ -1619,7 +1622,7 @@ describe("Place Search by name", () => {
       },
     });
     const bot = createTestBot({
-      ai: scriptedAi(findsPlace({ place: "Kofeinia", near: "Kyiv" })),
+      ai: scriptedAi(findsPlace({ place: "Kofeinia", near: "Kyiv" }), says("")),
       places,
     });
     await afterLocationShared(bot, places);
@@ -1700,6 +1703,7 @@ describe("Place Search by name", () => {
       describesItems([]),
       says("The ham and eggs aren't spicy."),
       findsPlace({ place: "Lokál", near: "Prague" }),
+      says(""),
     );
     const places = fakePlaces({ named: { "Lokál, Prague": [lokal] } });
     const bot = createTestBot({ ai, places });
@@ -1725,7 +1729,7 @@ describe("Place Search by name", () => {
   it("understands a spoken request for a Place like a typed one", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const places = fakePlaces({ named: { "Lokál, Prague": [lokal] } });
-    const ai = scriptedAi(findsPlace({ place: "Lokál", near: "Prague" }));
+    const ai = scriptedAi(findsPlace({ place: "Lokál", near: "Prague" }), says(""));
     const bot = createTestBot({
       ai,
       places,
@@ -1734,17 +1738,14 @@ describe("Place Search by name", () => {
 
     await bot.sendUpdate(voiceUpdate(englishAnn));
 
-    expect(ai.requests[0]?.messages.at(-1)).toEqual({
-      role: "user",
-      content: "menu of Lokál in Prague",
-    });
+    expect(conversationIn(ai.requests[0])).toEqual(["user: menu of Lokál in Prague"]);
     expect(buttonData(bot)).toEqual([["Lokál Dlouhá", "named:lokal-1"]]);
   });
 
   it("says so when nothing matches the name", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const bot = createTestBot({
-      ai: scriptedAi(findsPlace({ place: "Kofeinia", near: "Lviv" })),
+      ai: scriptedAi(findsPlace({ place: "Kofeinia", near: "Lviv" }), says("")),
       places: fakePlaces(),
     });
 
@@ -1758,7 +1759,7 @@ describe("Place Search by name", () => {
   it("apologises and suggests a link or a photo when Google Places fails", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const bot = createTestBot({
-      ai: scriptedAi(findsPlace({ place: "Lokál", near: "Prague" })),
+      ai: scriptedAi(findsPlace({ place: "Lokál", near: "Prague" }), says("")),
       places: fakePlaces({ failing: true }),
     });
 

@@ -4,6 +4,8 @@ export type NearbyPlace = {
   id: string;
   name: string;
   street?: string;
+  kind?: string;
+  rating?: number;
   location: Coordinates;
 };
 

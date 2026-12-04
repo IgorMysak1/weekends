@@ -47,13 +47,34 @@ export const RECOMMEND_FROM_MENU_TOOL: AiTool = {
   },
 };
 
-export function menuWishRule(placeName: string | undefined): string {
-  const place = placeName ? ` from ${placeName}` : "";
-  return `- The User is looking at a menu${place}. When they ask what to eat or drink, or say what they're in the mood for, call recommend_from_menu with their wish and write nothing. Write the wish so it stands on its own, using the conversation so far (e.g. "something lighter than the Mega Shawarma"). Food Profile changes still go to save_profile.`;
-}
+export const MENU_WISH_RULE =
+  '- When there is a current Menu and the User asks what to eat or drink from it, or says what they\'re in the mood for, call recommend_from_menu with their wish and write nothing. Write the wish so it stands on its own, using the conversation so far (e.g. "something lighter than the Mega Shawarma"). Food Profile changes still go to save_profile.';
+
+export const EARLIER_MENU_RULE =
+  "- When the User asks about a Menu from earlier in the conversation that isn't the current one, call open_earlier_menu with its Place's name, then answer from the items it returns. That Menu becomes the current one.";
 
 export function parseMenuWish(input: unknown): string | undefined {
   if (typeof input !== "object" || input === null) return undefined;
   const { wish } = input as Record<string, unknown>;
   return typeof wish === "string" && wish.trim() ? wish.trim() : undefined;
+}
+
+export const OPEN_EARLIER_MENU_TOOL: AiTool = {
+  name: "open_earlier_menu",
+  description:
+    'Call this when the User asks about a Menu from earlier in the conversation that isn\'t the current one (e.g. "what was the soup at Luchano?"). The app makes it the current Menu again and returns its items, so you can answer from them.',
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      place: { type: "string", description: "The name of the Place whose Menu it was." },
+    },
+    required: ["place"],
+  },
+};
+
+export function parseEarlierMenuPlace(input: unknown): string | undefined {
+  if (typeof input !== "object" || input === null) return undefined;
+  const { place } = input as Record<string, unknown>;
+  return typeof place === "string" && place.trim() ? place.trim() : undefined;
 }

@@ -1,7 +1,7 @@
-import type { AiMessage } from "./ai-provider.js";
+import type { CurrentMenu } from "./chat-state.js";
 import { type FoodProfile, nextQuestions, type RequiredField } from "./food-profile.js";
-import { findPlaceRule } from "./find-place-tool.js";
-import { MENU_RECEIVED_RULE, menuWishRule } from "./menu-received-tool.js";
+import { PLACE_RULES } from "./find-place-tool.js";
+import { EARLIER_MENU_RULE, MENU_RECEIVED_RULE, MENU_WISH_RULE } from "./menu-received-tool.js";
 
 const FIELD_DESCRIPTIONS: Record<RequiredField, string> = {
   diet: "diet (omnivore, vegetarian, vegan, pescatarian or other)",
@@ -16,12 +16,7 @@ const FIELD_DESCRIPTIONS: Record<RequiredField, string> = {
 const SAVED_ITEM_STYLE =
   '- How saved items read: short and neutral, like a label on a card. Each item is the food itself plus, only if needed, a brief detail in parentheses, a few words at most, e.g. "chocolate, cocoa (eats it rarely anyway)" or "seafood (except sushi)". No commentary, no explanations of why, and never write about the User in the third person ("he", "she", "they", "the User"). Free-text fields like drink preferences follow the same style: a short comma-separated list.';
 
-export function onboardingSystemPrompt(
-  profile: FoodProfile,
-  clarificationPending: boolean,
-  languageCode: string | null,
-  locationHeld = false,
-): string {
+export function onboardingSystemPrompt(languageCode: string | null): string {
   return [
     "You are Weekends, a friendly Telegram bot that helps people decide what to order in restaurants.",
     "Right now you are onboarding the User: a short, natural chat that fills in their Food Profile.",
@@ -42,14 +37,10 @@ export function onboardingSystemPrompt(
     "- For diet, spice tolerance and adventurousness, list the choices in your question so the User can just pick one. If the answer clearly matches a choice, save it; if not, ask a short follow-up.",
     "- Don't ask about budget. If the User mentions a budget or other notes on their own, save them.",
     "- Your message: one short line acknowledging what you saved, a blank line, then the questions (follow-ups or the next group) as a numbered list when there are several.",
+    "- The chat state at the end of the User's latest message holds the current Food Profile and what to ask next.",
     MENU_RECEIVED_RULE,
-    findPlaceRule(locationHeld),
+    ...PLACE_RULES,
     ...sharedRules(languageCode),
-    "",
-    "Current Food Profile (null = not answered yet, [] = the User said none):",
-    JSON.stringify(profile, null, 2),
-    "",
-    nextStepInstruction(profile, clarificationPending),
   ].join("\n");
 }
 
@@ -67,22 +58,10 @@ export function nextStepInstruction(profile: FoodProfile, clarificationPending: 
   return "The Food Profile is complete. Write one short, warm thank-you sentence and nothing else: no questions and no list of the profile. The app shows the full profile summary and asks for a menu right after your message.";
 }
 
-export type ActiveMenu = {
-  placeName?: string;
-  menuText: string;
-  judgedForOlderProfile: boolean;
-  history: AiMessage[];
-};
-
-export function profileChatSystemPrompt(
-  profile: FoodProfile,
-  languageCode: string | null,
-  activeMenu?: ActiveMenu,
-  locationHeld = false,
-): string {
+export function profileChatSystemPrompt(languageCode: string | null): string {
   return [
     "You are Weekends, a friendly Telegram bot that helps people decide what to order in restaurants.",
-    "Onboarding is done: the User's Food Profile is complete.",
+    "Onboarding is done: the User's Food Profile is complete. The chat state at the end of the User's latest message holds the current Food Profile, the current Menu, Place and Place list, and roughly where the User is.",
     "",
     "How to reply:",
     "- If the User tells you something about their tastes changed (diet, allergies, foods they avoid, favourites, spice, drinks, adventurousness, budget, notes), call save_profile with the change. Lists replace the stored list, so send the full updated list. Keep the User's details and exceptions in the item text.",
@@ -91,38 +70,22 @@ export function profileChatSystemPrompt(
     "- Call save_profile before writing anything, and don't narrate what you are about to do.",
     '- After saving, confirm briefly what changed, one line per change, starting with ✏️, for example: "✏️ <b>Allergies:</b> peanuts, shrimp".',
     MENU_RECEIVED_RULE,
-    findPlaceRule(locationHeld),
-    ...(activeMenu ? activeMenuRules(activeMenu) : []),
+    ...PLACE_RULES,
+    MENU_WISH_RULE,
+    "- Questions about the current Menu itself (what a dish is, what's in it, how big it is, prices) you answer yourself, briefly, from the Menu after these rules and the conversation so far. Never promise an item is free of the User's allergens: suggest checking with the staff.",
+    EARLIER_MENU_RULE,
     "- Answer questions about food and drinks helpfully (what a dish is, what pairs with what, what to try in a cuisine), in a few short sentences that fit the Food Profile.",
-    activeMenu
-      ? '- Use the conversation so far: a short follow-up like "something lighter?" refers to what was said before.'
-      : "- There's no menu yet: after answering, invite them in one line to send a restaurant menu (a link or photos). If they just say hi, only invite them.",
+    '- Use the conversation so far: a short follow-up like "something lighter?" refers to what was said before.',
+    "- When there's no current Menu and no Place in play: after answering, invite them in one line to send a restaurant menu (a link or photos). If they just say hi, only invite them.",
     ...sharedRules(languageCode),
-    "",
-    "Current Food Profile ([] = the User said none):",
-    JSON.stringify(profile, null, 2),
-    ...(activeMenu ? activeMenuText(activeMenu) : []),
   ].join("\n");
 }
 
-function activeMenuText(activeMenu: ActiveMenu): string[] {
+export function currentMenuText(menu: CurrentMenu): string {
   return [
-    "",
-    "The menu the User is looking at:",
-    ...(activeMenu.judgedForOlderProfile
-      ? [
-          "The allergy and avoided-food marks were judged against an older Food Profile: check items against the current Food Profile yourself.",
-        ]
-      : []),
-    activeMenu.menuText,
-  ];
-}
-
-function activeMenuRules(activeMenu: ActiveMenu): string[] {
-  return [
-    menuWishRule(activeMenu.placeName),
-    "- Questions about the menu itself (what a dish is, what's in it, how big it is, prices) you answer yourself, briefly, from the menu below and the conversation so far. Never promise an item is free of the User's allergens: suggest checking with the staff.",
-  ];
+    `The current Menu${menu.placeName ? `, from ${menu.placeName}` : ""}:`,
+    menu.menuText,
+  ].join("\n");
 }
 
 export function sharedRules(languageCode: string | null): string[] {

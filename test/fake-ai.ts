@@ -1,4 +1,5 @@
-import type { AiProvider, AiRequest, AiResponse, AiToolCall } from "../src/ai-provider.js";
+import type { AiProvider, AiRequest, AiResponse, AiToolCall, AiUsage } from "../src/ai-provider.js";
+import { STATE_HEADING } from "../src/chat-state.js";
 import { FIND_PLACE_TOOL, type PlaceQuery } from "../src/find-place-tool.js";
 import { MENU_RECEIVED_TOOL, RECOMMEND_FROM_MENU_TOOL } from "../src/menu-received-tool.js";
 import { DESCRIBE_ITEMS_TOOL } from "../src/menu-preparation.js";
@@ -7,19 +8,40 @@ import { MENU_PHOTOS_TOOL } from "../src/maps-menu-photos.js";
 import { MENU_FOUND_TOOL, MENU_NOT_FOUND_TOOL } from "../src/place-menu-search.js";
 import { RECOMMENDATION_TOOL } from "../src/recommendation-prompt.js";
 
-export type ScriptedAi = AiProvider & { requests: AiRequest[] };
+export type ScriptedAi = AiProvider & {
+  requests: AiRequest[];
+  compactions: { request: AiRequest; instructions: string }[];
+};
 
 type ScriptedResponse = AiResponse & { chunks?: string[] };
 
-export function scriptedAi(...script: (ScriptedResponse | Error)[]): ScriptedAi {
+type ScriptedCompaction = { summary: string | null };
+
+export function scriptedAi(
+  ...script: (ScriptedResponse | ScriptedCompaction | Error)[]
+): ScriptedAi {
   const requests: AiRequest[] = [];
+  const compactions: ScriptedAi["compactions"] = [];
   return {
     requests,
+    compactions,
+    async compact(request, instructions) {
+      compactions.push({ request: structuredClone(request), instructions });
+      const next = script.shift();
+      if (!next) throw new Error("The scripted AI was asked to compact more times than expected");
+      if (next instanceof Error) throw next;
+      if (!("summary" in next)) throw new Error("The scripted AI expected a reply, not compaction");
+      if (next.summary === null) return undefined;
+      return {
+        block: { type: "compaction", content: next.summary, encrypted_content: null },
+      };
+    },
     async respond(request, onText) {
       requests.push(structuredClone(request));
       const next = script.shift();
       if (!next) throw new Error("The scripted AI was called more times than expected");
       if (next instanceof Error) throw next;
+      if ("summary" in next) throw new Error("The scripted AI expected compaction, not a reply");
       const { chunks = [], ...response } = next;
       let textSoFar = "";
       for (const chunk of chunks) {
@@ -109,4 +131,58 @@ export function picksMenuPhotos(
   return callsTool(MENU_PHOTOS_TOOL.name, {
     photos: photos.map((photo) => (typeof photo === "number" ? { photo } : photo)),
   });
+}
+
+export function picksPlace(placeId: string): AiResponse {
+  return callsTool("pick_place", { placeId });
+}
+
+export function ordersPlaces(placeIds: string[], text = ""): AiResponse {
+  return { ...callsTool("order_place_list", { placeIds }), text };
+}
+
+export function opensEarlierMenu(place: string): AiResponse {
+  return callsTool("open_earlier_menu", { place });
+}
+
+export function compacts(summary: string): ScriptedCompaction {
+  return { summary };
+}
+
+export function writesNoSummary(): ScriptedCompaction {
+  return { summary: null };
+}
+
+export function costing(response: AiResponse, tokens: Partial<AiUsage>): AiResponse {
+  return {
+    ...response,
+    usage: { inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0, ...tokens },
+  };
+}
+
+export function conversationIn(request: AiRequest | undefined): string[] {
+  return (request?.messages ?? []).flatMap((message) => {
+    if (typeof message.content === "string") return [`${message.role}: ${message.content}`];
+    return message.content.flatMap((content) => {
+      if (content.type === "text") {
+        return content.text.startsWith(STATE_HEADING) ? [] : [`${message.role}: ${content.text}`];
+      }
+      if (content.type === "provider_blocks" && Array.isArray(content.blocks)) {
+        return content.blocks.flatMap((block: { type?: string; content?: string }) =>
+          block.type === "compaction" ? [`${message.role}: [summary] ${block.content}`] : [],
+        );
+      }
+      return [];
+    });
+  });
+}
+
+export function stateIn(request: AiRequest | undefined): string {
+  for (const message of request?.messages ?? []) {
+    if (typeof message.content === "string") continue;
+    for (const content of message.content) {
+      if (content.type === "text" && content.text.startsWith(STATE_HEADING)) return content.text;
+    }
+  }
+  return "";
 }

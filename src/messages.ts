@@ -17,6 +17,7 @@ type Translation = {
   voiceNotHeard: string;
   somethingWentWrong: string;
   thinking: string;
+  inactivityWarning: string;
   reset: {
     question: string;
     confirmButton: string;
@@ -139,6 +140,8 @@ const english: Translation = {
   voiceNotHeard: "🎙 Sorry, I can't listen to this voice message. Could you type it instead?",
   somethingWentWrong: "😕 Sorry, something went wrong on my side. Please try again.",
   thinking: "💭 Thinking",
+  inactivityWarning:
+    "You haven't used the bot for a month. If you don't write within 7 days, we'll delete your food profile and our conversation.",
   reset: {
     question:
       "⚠️ <b>Reset your Food Profile?</b>\n\nEverything you told me about your tastes will be deleted, and we'll start Onboarding again.",
@@ -313,6 +316,8 @@ const ukrainian: Translation = {
     "🎙 Вибач, я не можу прослухати це голосове повідомлення. Напиши, будь ласка, текстом.",
   somethingWentWrong: "😕 Вибач, у мене щось пішло не так. Спробуй ще раз.",
   thinking: "💭 Думаю",
+  inactivityWarning:
+    "Ти вже місяць не користуєшся ботом. Якщо не напишеш протягом 7 днів, ми видалимо твій харчовий профіль і нашу розмову.",
   reset: {
     question:
       "⚠️ <b>Скинути твій харчовий профіль?</b>\n\nУсі дані про твої смаки буде видалено, і ми почнемо знайомство спочатку.",

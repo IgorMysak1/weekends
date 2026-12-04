@@ -72,6 +72,7 @@ describe("Conversation log", () => {
           text: "Hi",
           toolCalls: [{ id: "1", name: "find_place", input: { place: "Lokál" } }],
         }),
+        compact: async () => undefined,
       } satisfies AiProvider,
       write,
     );
@@ -79,5 +80,26 @@ describe("Conversation log", () => {
     await ai.respond({ system: "", messages: [], tools: [] });
 
     expect(lines).toEqual(['   🤖 find_place {"place":"Lokál"}', "   🤖 says: Hi"]);
+  });
+
+  it("writes how many tokens came from the cache, so cache misses show up", async () => {
+    const { lines, write } = collector();
+    const ai = loggedAi(
+      {
+        respond: async () => ({
+          text: "",
+          toolCalls: [],
+          usage: { inputTokens: 30, cacheReadTokens: 8000, cacheWriteTokens: 0, outputTokens: 90 },
+        }),
+        compact: async () => undefined,
+      } satisfies AiProvider,
+      write,
+    );
+
+    await ai.respond({ system: "", messages: [], tools: [] });
+
+    expect(lines).toEqual([
+      "   🤖 tokens: 30 in, 8000 read from cache, 0 written to cache, 90 out",
+    ]);
   });
 });

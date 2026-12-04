@@ -21,6 +21,8 @@ export const users = pgTable("users", {
   username: text("username"),
   firstName: text("first_name").notNull(),
   languageCode: text("language_code"),
+  lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),
+  warnedAt: timestamp("warned_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -52,13 +54,48 @@ export const foodProfiles = pgTable("food_profiles", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const onboardingMessages = pgTable("onboarding_messages", {
-  id: serial("id").primaryKey(),
+export const CONVERSATION_ENTRY_KINDS = ["message", "reply", "shown", "action"] as const;
+
+export type ConversationEntryKind = (typeof CONVERSATION_ENTRY_KINDS)[number];
+
+export type ShownPlace = {
+  id: string;
+  name: string;
+  street?: string;
+  kind?: string;
+  rating?: number;
+  distance?: string;
+};
+
+export type ConversationEntryData = {
+  places?: ShownPlace[];
+  otherPlaces?: string;
+  place?: ShownPlace;
+};
+
+export const conversationEntries = pgTable(
+  "conversation_entries",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: CONVERSATION_ENTRY_KINDS }).notNull(),
+    content: text("content").notNull(),
+    data: jsonb("data").$type<ConversationEntryData>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("conversation_entries_user").on(table.userId, table.id)],
+);
+
+export type ConversationEntryRow = typeof conversationEntries.$inferSelect;
+
+export const conversationCompactions = pgTable("conversation_compactions", {
   userId: integer("user_id")
-    .notNull()
+    .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
-  role: text("role", { enum: ["user", "assistant"] }).notNull(),
-  content: text("content").notNull(),
+  block: jsonb("block").notNull(),
+  coversUpTo: integer("covers_up_to").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -85,6 +122,7 @@ export const menuSessions = pgTable(
     menuSource: placeMenuSourceEnum("menu_source"),
     sourceUrl: text("source_url"),
     menu: jsonb("menu").$type<Menu>(),
+    placeName: text("place_name"),
     pending: boolean("pending").notNull().default(false),
     status: menuSessionStatusEnum("status").notNull().default("active"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -94,20 +132,6 @@ export const menuSessions = pgTable(
 );
 
 export type MenuSession = typeof menuSessions.$inferSelect;
-
-export const sessionMessages = pgTable(
-  "session_messages",
-  {
-    id: serial("id").primaryKey(),
-    sessionId: integer("session_id")
-      .notNull()
-      .references(() => menuSessions.id, { onDelete: "cascade" }),
-    role: text("role", { enum: ["user", "assistant"] }).notNull(),
-    content: text("content").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [index("session_messages_session").on(table.sessionId)],
-);
 
 export const placeMenuLinks = pgTable("place_menu_links", {
   googlePlaceId: text("google_place_id").primaryKey(),

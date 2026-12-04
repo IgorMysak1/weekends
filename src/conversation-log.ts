@@ -1,7 +1,7 @@
 import { appendFileSync } from "node:fs";
 import type { Bot, Context } from "grammy";
 import type { Update } from "grammy/types";
-import type { AiProvider } from "./ai-provider.js";
+import type { AiProvider, AiUsage } from "./ai-provider.js";
 import type { PlacesClient } from "./places.js";
 import type { Transcriber } from "./transcriber.js";
 
@@ -85,7 +85,17 @@ export function loggedAi(ai: AiProvider, write: WriteLine): AiProvider {
         write(`   🤖 ${call.name} ${shortened(JSON.stringify(call.input))}`);
       }
       if (response.text.trim()) write(`   🤖 says: ${shortened(response.text.trim())}`);
+      if (response.usage) write(`   🤖 ${usageLine(response.usage)}`);
       return response;
+    },
+    async compact(request, instructions) {
+      const compaction = await ai.compact(request, instructions);
+      write(
+        compaction
+          ? `   🤖 compacted ${request.messages.length} messages into a summary`
+          : "   🤖 compaction wrote no summary, the conversation stays as it is",
+      );
+      return compaction;
     },
   };
 }
@@ -120,6 +130,10 @@ export function loggedTranscriber(transcriber: Transcriber, write: WriteLine): T
       return text;
     },
   };
+}
+
+export function usageLine(usage: AiUsage): string {
+  return `tokens: ${usage.inputTokens} in, ${usage.cacheReadTokens} read from cache, ${usage.cacheWriteTokens} written to cache, ${usage.outputTokens} out`;
 }
 
 function namesOf(found: { name: string }[]): string {

@@ -10,6 +10,10 @@ A Telegram bot that helps people plan their free time. The first feature is food
 A person who talks to the bot. They are identified only by their Telegram account.
 _Avoid_: Account, member, customer
 
+**Conversation**:
+Everything a **User** and the bot have said and shown each other in the chat: messages, voice messages, lists, cards and button taps. A **User** has exactly one Conversation; **Onboarding**, **Place Searches** and **Menu Sessions** all happen inside it.
+_Avoid_: Session, thread, chat history
+
 ### Food preferences
 
 **Food Profile**:
@@ -49,7 +53,7 @@ What a **Place** offers. The **User** sends it as a link or photos, or the bot f
 _Avoid_: Card, list
 
 **Menu Session**:
-The conversation about one **Menu**. Sending a new **Menu** starts a new Menu Session, and a **User** has at most one active session.
+The time during which one **Menu** is the current one in the **Conversation**. Sending a new **Menu** starts a new Menu Session, and a **User** has at most one active session. Starting one never makes the bot forget what was said before.
 _Avoid_: Chat, thread
 
 **Menu Summary**:

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AiRequest } from "./ai-provider.js";
-import { fromClaudeMessage, toClaudeRequest } from "./claude-provider.js";
+import { compactionRequest, fromClaudeMessage, toClaudeRequest } from "./claude-provider.js";
 
 const tool = {
   name: "save_profile",
@@ -174,5 +174,98 @@ describe("replaying Claude's own turn", () => {
     });
 
     expect(request.messages[1]).toEqual({ role: "assistant", content });
+  });
+});
+
+describe("prompt caching", () => {
+  it("caches the system prompt, the context after it and the conversation up to the marked text", () => {
+    const request = toClaudeRequest({
+      system: "Be brief.",
+      context: "The current Menu: Soup 5 €",
+      tools: [],
+      cached: true,
+      messages: [
+        { role: "user", content: [{ type: "text", text: "Hi", cacheUpToHere: true }] },
+        { role: "user", content: [{ type: "text", text: "State: no Place" }] },
+      ],
+    });
+
+    expect(request.cache_control).toEqual({ type: "ephemeral" });
+    expect(request.system).toEqual([
+      { type: "text", text: "Be brief." },
+      { type: "text", text: "The current Menu: Soup 5 €", cache_control: { type: "ephemeral" } },
+    ]);
+    expect(request.messages).toEqual([
+      {
+        role: "user",
+        content: [{ type: "text", text: "Hi", cache_control: { type: "ephemeral" } }],
+      },
+      { role: "user", content: [{ type: "text", text: "State: no Place" }] },
+    ]);
+  });
+
+  it("caches nothing unless asked", () => {
+    const request = toClaudeRequest({
+      system: "Be brief.",
+      tools: [],
+      messages: [{ role: "user", content: "Hi" }],
+    });
+
+    expect(request.cache_control).toBeUndefined();
+    expect(request.system).toBe("Be brief.");
+  });
+
+  it("reports the tokens read from and written to the cache", () => {
+    const response = fromClaudeMessage({
+      content: [{ type: "text", text: "Hi" }],
+      usage: {
+        input_tokens: 40,
+        cache_read_input_tokens: 9000,
+        cache_creation_input_tokens: 500,
+        output_tokens: 120,
+      },
+    } as never);
+
+    expect(response.usage).toEqual({
+      inputTokens: 40,
+      cacheReadTokens: 9000,
+      cacheWriteTokens: 500,
+      outputTokens: 120,
+    });
+  });
+});
+
+describe("compaction on demand", () => {
+  const block = { type: "compaction", content: "Talked about Luchano.", encrypted_content: null };
+
+  it("asks Claude to summarize the messages with our own instructions", () => {
+    const request = compactionRequest(
+      { system: "Be brief.", tools: [tool], messages: [{ role: "user", content: "Hi" }] },
+      "Keep the Places.",
+    );
+
+    expect(request.compaction).toEqual({ type: "summarize", instructions: "Keep the Places." });
+    expect(request.betas).toContain("compact-2026-09-04");
+    expect(request.system).toBe("Be brief.");
+  });
+
+  it("sends the compaction beta with every request that carries a compaction block", () => {
+    const request = toClaudeRequest({
+      system: "",
+      tools: [],
+      messages: [
+        { role: "assistant", content: [{ type: "provider_blocks", blocks: [block] }] },
+        { role: "user", content: "And the soup?" },
+      ],
+    });
+
+    expect(request.betas).toContain("compact-2026-09-04");
+    expect(request.messages[0]).toEqual({ role: "assistant", content: [block] });
+  });
+
+  it("leaves the compaction beta out when there is no block", () => {
+    const request = toClaudeRequest({ system: "", tools: [], messages: [] });
+
+    expect(request.betas).not.toContain("compact-2026-09-04");
   });
 });

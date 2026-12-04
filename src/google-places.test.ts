@@ -90,6 +90,8 @@ describe("Google Places client", () => {
           displayName: { text: "Kofeinia" },
           location: { latitude: 50.4475, longitude: 30.5225 },
           addressComponents: [{ longText: "Khreshchatyk", types: ["route"] }],
+          primaryTypeDisplayName: { text: "Coffee shop" },
+          rating: 4.7,
         },
       ],
     });
@@ -106,6 +108,8 @@ describe("Google Places client", () => {
         id: "ChIJkofeinia",
         name: "Kofeinia",
         street: "Khreshchatyk",
+        kind: "Coffee shop",
+        rating: 4.7,
         location: { latitude: 50.4475, longitude: 30.5225 },
       },
     ]);
@@ -113,7 +117,7 @@ describe("Google Places client", () => {
     expect(request?.url).toBe("https://places.googleapis.com/v1/places:searchText");
     expect(request?.method).toBe("POST");
     expect(request?.headers.get("X-Goog-FieldMask")).toBe(
-      "places.id,places.displayName,places.location,places.addressComponents",
+      "places.id,places.displayName,places.location,places.addressComponents,places.primaryTypeDisplayName,places.rating",
     );
     expect(request?.body).toEqual({
       textQuery: "Kofeinia",

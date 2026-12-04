@@ -162,14 +162,7 @@ export function namedPlaceList(
 ): { text: string; keyboard: InlineKeyboard } {
   const messages = messagesFor(languageCode).places;
   const keyboard = new InlineKeyboard();
-  const shown = searchedNear
-    ? found.toSorted(
-        (first, second) =>
-          distanceMeters(searchedNear, first.location) -
-          distanceMeters(searchedNear, second.location),
-      )
-    : found;
-  for (const place of shown) {
+  for (const place of found) {
     const data = `named:${place.id}`;
     if (Buffer.byteLength(data) > MAX_CALLBACK_DATA_BYTES) continue;
     const twin = found.some((other) => other !== place && other.name === place.name);
@@ -181,6 +174,13 @@ export function namedPlaceList(
     keyboard.text(detail ? `${place.name} · ${detail}` : place.name, data).row();
   }
   return { text: messages.foundByName, keyboard };
+}
+
+export function nearestFirst(found: NearbyPlace[], center: Coordinates): NearbyPlace[] {
+  return found.toSorted(
+    (first, second) =>
+      distanceMeters(center, first.location) - distanceMeters(center, second.location),
+  );
 }
 
 export function nothingFound(

@@ -12,6 +12,7 @@ const MAX_RESULTS = 20;
 const MAX_NAME_RESULTS = 5;
 const NAME_BIAS_RADIUS_METERS = 5000;
 const NEARBY_FIELDS = ["id", "displayName", "location", "addressComponents"];
+const NAME_FIELDS = [...NEARBY_FIELDS, "primaryTypeDisplayName", "rating"];
 const DETAIL_FIELDS = [
   "id",
   "displayName",
@@ -33,6 +34,7 @@ type GooglePlace = {
   id?: string;
   displayName?: { text?: string };
   primaryTypeDisplayName?: { text?: string };
+  rating?: number;
   shortFormattedAddress?: string;
   location?: Coordinates;
   addressComponents?: { longText?: string; types?: string[] }[];
@@ -96,7 +98,7 @@ export function createGooglePlaces(
     async byName({ query, near, languageCode }) {
       const body = await call(
         `${BASE_URL}/places:searchText`,
-        NEARBY_FIELDS.map((field) => `places.${field}`),
+        NAME_FIELDS.map((field) => `places.${field}`),
         {
           method: "POST",
           body: JSON.stringify({
@@ -155,11 +157,14 @@ function nearbyPlace(place: GooglePlace): NearbyPlace[] {
   const name = place.displayName?.text;
   if (!place.id || !name || !place.location) return [];
   const street = component(place, "route");
+  const kind = place.primaryTypeDisplayName?.text;
   return [
     {
       id: place.id,
       name,
       ...(street ? { street } : {}),
+      ...(kind ? { kind } : {}),
+      ...(typeof place.rating === "number" ? { rating: place.rating } : {}),
       location: { latitude: place.location.latitude, longitude: place.location.longitude },
     },
   ];

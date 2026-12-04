@@ -3,8 +3,10 @@ import type { AiProvider } from "../src/ai-provider.js";
 import { createAlbumCollector } from "../src/album-collector.js";
 import { createBackgroundTasks } from "../src/background-tasks.js";
 import { createBot } from "../src/bot.js";
+import type { HeldLocation } from "../src/chat-state.js";
 import type { Menu } from "../src/menu.js";
 import type { Coordinates, PlacesClient } from "../src/places.js";
+import { sweepInactiveUsers } from "../src/inactivity-sweep.js";
 import type { Transcriber } from "../src/transcriber.js";
 import { testDatabase } from "./database.js";
 import { scriptedAi } from "./fake-ai.js";
@@ -24,16 +26,20 @@ export function createTestBot({
   pages = {},
   transcriber,
   places = fakePlaces(),
+  blockedChats = [],
 }: {
   ai?: AiProvider;
   pages?: Record<string, string | Uint8Array>;
   transcriber?: Transcriber;
   places?: PlacesClient;
+  blockedChats?: number[];
 } = {}) {
   const calls: ApiCall[] = [];
   const fetchedPages: string[] = [];
   const albums = createAlbumCollector(ALBUM_WAIT_MILLISECONDS);
   const menuPreparations = createBackgroundTasks<Menu>();
+  const compactions = createBackgroundTasks<void>();
+  const locations = new Map<number, HeldLocation>();
   const bot = createBot({
     token: "test-token",
     database: testDatabase(),
@@ -43,6 +49,8 @@ export function createTestBot({
     draftUpdateIntervalMilliseconds: 0,
     albums,
     menuPreparations,
+    compactions,
+    locations,
     transcriber,
     downloadFile: async (fileId) => Buffer.from(`file:${fileId}`),
     fetchPage: async (url) => {
@@ -58,6 +66,13 @@ export function createTestBot({
 
   bot.api.config.use(async (_previous, method, payload) => {
     calls.push({ method, payload: payload as Record<string, unknown> });
+    if (blockedChats.includes(Number((payload as { chat_id?: unknown }).chat_id))) {
+      return {
+        ok: false,
+        error_code: 403,
+        description: "Forbidden: bot was blocked by the user",
+      } as never;
+    }
     if (hasBrokenHtml(payload as Record<string, unknown>)) {
       return {
         ok: false,
@@ -75,6 +90,14 @@ export function createTestBot({
     settle: async () => {
       await albums.idle();
       await menuPreparations.idle();
+      await compactions.idle();
+    },
+    sweep: () =>
+      sweepInactiveUsers(testDatabase(), (telegramId, text) =>
+        bot.api.sendMessage(telegramId, text),
+      ),
+    agedLocations: async (minutes: number) => {
+      for (const location of locations.values()) location.sharedAt -= minutes * 60_000;
     },
     sendUpdate: (update: Omit<Update, "update_id">) =>
       bot.handleUpdate({ update_id: nextUpdateId++, ...update }),

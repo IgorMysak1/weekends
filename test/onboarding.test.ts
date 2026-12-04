@@ -7,7 +7,7 @@ import {
 } from "../src/food-profile-store.js";
 import { findOrCreateUser } from "../src/users.js";
 import { testDatabase } from "./database.js";
-import { saveProfile, says, scriptedAi, streams } from "./fake-ai.js";
+import { conversationIn, saveProfile, says, scriptedAi, stateIn, streams } from "./fake-ai.js";
 import { ann, commandUpdate, createTestBot, sentTexts, textUpdate } from "./harness.js";
 
 const englishAnn = { ...ann, language_code: "en" };
@@ -192,10 +192,10 @@ describe("Onboarding", () => {
     await bot.sendUpdate(textUpdate("Hi!", englishAnn));
     await bot.sendUpdate(textUpdate("none", englishAnn));
 
-    expect(ai.requests[1]?.messages).toEqual([
-      { role: "user", content: "Hi!" },
-      { role: "assistant", content: "Nice to meet you! Do you have any food allergies?" },
-      { role: "user", content: "none" },
+    expect(conversationIn(ai.requests[1])).toEqual([
+      "user: Hi!",
+      "assistant: Nice to meet you! Do you have any food allergies?",
+      "user: none",
     ]);
     expect((await annsFoodProfile()).allergies).toEqual([]);
   });
@@ -245,14 +245,14 @@ describe("Onboarding", () => {
     ]);
   });
 
-  it("keeps the conversation intact after a failed AI call, so retrying works", async () => {
+  it("keeps what the User said after a failed AI call, so retrying works", async () => {
     const ai = scriptedAi(new Error("overloaded"), says("What's your diet?"));
     const bot = createTestBot({ ai });
 
     await bot.sendUpdate(textUpdate("Hi!", englishAnn));
     await bot.sendUpdate(textUpdate("Hi again!", englishAnn));
 
-    expect(ai.requests[1]?.messages).toEqual([{ role: "user", content: "Hi again!" }]);
+    expect(conversationIn(ai.requests[1])).toEqual(["user: Hi!", "user: Hi again!"]);
   });
 
   it("starts after the /start greeting with the first group of questions, choices in the text", async () => {
@@ -297,10 +297,10 @@ describe("Onboarding", () => {
     await bot.sendUpdate(commandUpdate("start", englishAnn));
     await bot.sendUpdate(textUpdate("vegan", englishAnn));
 
-    expect(ai.requests[0]?.messages).toEqual([
-      { role: "user", content: "/start" },
-      { role: "assistant", content: firstQuestions },
-      { role: "user", content: "vegan" },
+    expect(conversationIn(ai.requests[0])).toEqual([
+      "user: /start",
+      `assistant: ${firstQuestions}`,
+      "user: vegan",
     ]);
   });
 
@@ -345,10 +345,10 @@ describe("Follow-up questions at the end of Onboarding", () => {
       expect.stringMatching(/^Perfect, thanks!\n\n✅ <b>Your Food Profile is ready!<\/b>/),
     ]);
     expect(ai.requests[2]?.system).toContain("onboarding the User");
-    expect(ai.requests[2]?.messages.slice(0, 3)).toEqual([
-      { role: "user", content: "Yes, wine" },
-      { role: "assistant", content: "Which wine: red, white or both?" },
-      { role: "user", content: "Dry white" },
+    expect(conversationIn(ai.requests[2])).toEqual([
+      "user: Yes, wine",
+      "assistant: Which wine: red, white or both?",
+      "user: Dry white",
     ]);
     expect((await annsFoodProfile()).drinks).toEqual({
       alcohol: true,
@@ -408,6 +408,10 @@ describe("After Onboarding", () => {
       "save_profile",
       "menu_received",
       "find_place",
+      "order_place_list",
+      "pick_place",
+      "recommend_from_menu",
+      "open_earlier_menu",
     ]);
     expect(sentTexts(bot)).toEqual(["✏️ Updated: <b>diet</b> → vegetarian"]);
 
@@ -447,9 +451,8 @@ describe("After Onboarding", () => {
     await bot.sendUpdate(textUpdate("What goes well with ramen?", englishAnn));
 
     expect(ai.requests[0]?.system).toContain("Answer questions about food and drinks helpfully");
-    expect(ai.requests[0]?.messages).toEqual([
-      { role: "user", content: "What goes well with ramen?" },
-    ]);
+    expect(conversationIn(ai.requests[0])).toEqual(["user: What goes well with ramen?"]);
+    expect(stateIn(ai.requests[0])).toContain("Current Menu: none");
     expect(sentTexts(bot)).toEqual(["Ramen loves a cold green tea 🍵"]);
   });
 });

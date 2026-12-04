@@ -1,0 +1,3 @@
+# Forgetting inactive Users
+
+The bot keeps only what it needs. Raw Conversation messages older than 30 days are deleted. A User with no activity (any message, voice message or button tap) for 30 days gets one warning that their data will be deleted unless they do something within 7 days. If they don't, everything about them is deleted: User, Food Profile, Conversation and Menu Sessions. They start from Onboarding if they come back. The warning has no button, because any activity keeps the data and starts the 30 days again. Deletion goes ahead even if Telegram couldn't deliver the warning, for example because the User blocked the bot. Menu links saved for Places are kept, because they belong to the Place, not the User. /reset deletes the same User data immediately.

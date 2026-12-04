@@ -1,5 +1,5 @@
 export type AiContent =
-  | { type: "text"; text: string }
+  | { type: "text"; text: string; cacheUpToHere?: boolean }
   | {
       type: "image";
       mediaType: "image/jpeg" | "image/png" | "image/gif" | "image/webp";
@@ -25,19 +25,36 @@ export type WebSearch = { blockedDomains: string[] };
 
 export type AiRequest = {
   system: string;
+  context?: string;
   messages: AiMessage[];
   tools: AiTool[];
   webSearch?: WebSearch;
+  cached?: boolean;
+};
+
+export type AiUsage = {
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  outputTokens: number;
 };
 
 export type AiResponse = {
   text: string;
   toolCalls: AiToolCall[];
   replay?: AiContent[];
+  usage?: AiUsage;
 };
+
+export type Compaction = { block: unknown };
 
 export type OnText = (textSoFar: string) => void;
 
 export interface AiProvider {
   respond(request: AiRequest, onText?: OnText): Promise<AiResponse>;
+  compact(request: AiRequest, instructions: string): Promise<Compaction | undefined>;
+}
+
+export function totalTokens(usage: AiUsage): number {
+  return usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens + usage.outputTokens;
 }

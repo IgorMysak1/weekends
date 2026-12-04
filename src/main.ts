@@ -10,6 +10,7 @@ import { loadConfig } from "./config.js";
 import { closeDatabase, connectDatabase } from "./database/client.js";
 import { runMigrations } from "./database/migrate.js";
 import { createGooglePlaces } from "./google-places.js";
+import { sweepInactiveUsers } from "./inactivity-sweep.js";
 import { createOpenAiTranscriber } from "./openai-transcriber.js";
 import { createWebhookServer, WEBHOOK_PATH } from "./webhook-server.js";
 
@@ -34,6 +35,15 @@ if (config.conversationLog) console.log(`Writing the conversation to ${config.co
 bot.catch((error) =>
   console.error("Error while handling update", error.ctx.update.update_id, error.error),
 );
+
+const SWEEP_INTERVAL_MILLISECONDS = 60 * 60_000;
+const sweep = () =>
+  sweepInactiveUsers(database, (telegramId, text) => bot.api.sendMessage(telegramId, text)).catch(
+    (error: unknown) => console.error("The inactivity sweep failed", error),
+  );
+void sweep();
+const sweepTimer = setInterval(() => void sweep(), SWEEP_INTERVAL_MILLISECONDS);
+sweepTimer.unref();
 
 if (config.mode === "polling") {
   await bot.api.deleteWebhook();

@@ -7,7 +7,7 @@ import {
 import { EMPTY_FOOD_PROFILE } from "../src/food-profile.js";
 import { findOrCreateUser } from "../src/users.js";
 import { testDatabase } from "./database.js";
-import { says, scriptedAi } from "./fake-ai.js";
+import { conversationIn, says, scriptedAi } from "./fake-ai.js";
 import {
   ann,
   buttonsOf,
@@ -196,13 +196,10 @@ describe("/reset", () => {
     await bot.sendUpdate(buttonTapUpdate("reset:confirm", englishAnn));
     await bot.sendUpdate(textUpdate("hello", englishAnn));
 
-    expect(ai.requests[1]?.messages).toEqual([
-      { role: "user", content: "/reset" },
-      {
-        role: "assistant",
-        content: expect.stringMatching(/^🥗 <b>Let's start with what you eat<\/b>/),
-      },
-      { role: "user", content: "hello" },
+    expect(conversationIn(ai.requests[1])).toEqual([
+      "user: /reset",
+      expect.stringMatching(/^assistant: 🥗 <b>Let's start with what you eat<\/b>/),
+      "user: hello",
     ]);
   });
 });
