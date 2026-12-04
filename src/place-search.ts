@@ -17,33 +17,31 @@ export type SearchArea = { center: Coordinates; radiusMeters: SearchRadius };
 
 const NEAREST_SHOWN = 5;
 
-const AREA_PATTERN = String.raw`(100|500|1000):(-?\d+\.\d+):(-?\d+\.\d+)`;
+const RADIUS_PATTERN = "(100|500|1000)";
 
-export const PLACES_DATA = new RegExp(`^places:${AREA_PATTERN}$`);
-export const MORE_PLACES_DATA = new RegExp(`^more:${AREA_PATTERN}$`);
-export const PLACE_DATA = new RegExp(String.raw`^place:${AREA_PATTERN}:([\w-]+)$`);
+export const PLACES_DATA = new RegExp(`^places:${RADIUS_PATTERN}$`);
+export const MORE_PLACES_DATA = new RegExp(`^more:${RADIUS_PATTERN}$`);
+export const PLACE_DATA = new RegExp(String.raw`^place:${RADIUS_PATTERN}:([\w-]+)$`);
 export const FIND_MENU_DATA = /^find-menu:([\w-]+)$/;
-
-const COORDINATE_DECIMALS = 5;
 
 const MAX_CALLBACK_DATA_BYTES = 64;
 
 export type FoundPlace = NearbyPlace & { distanceMeters: number };
 
 export function areaAround({ latitude, longitude }: Coordinates): SearchArea {
-  return {
-    center: { latitude: rounded(latitude), longitude: rounded(longitude) },
-    radiusMeters: 100,
-  };
+  return { center: { latitude, longitude }, radiusMeters: 100 };
 }
 
-export function areaFrom(radius: string, latitude: string, longitude: string): SearchArea {
-  const radiusMeters = SEARCH_RADII_METERS.find((candidate) => String(candidate) === radius) ?? 100;
-  return { center: { latitude: Number(latitude), longitude: Number(longitude) }, radiusMeters };
+export function areaFrom(radius: string, center: Coordinates): SearchArea {
+  return { center, radiusMeters: searchRadius(radius) };
 }
 
-export function placesData(area: SearchArea): string {
-  return `places:${areaData(area)}`;
+export function placesData(radiusMeters: SearchRadius): string {
+  return `places:${radiusMeters}`;
+}
+
+export function searchRadius(radius: string): SearchRadius {
+  return SEARCH_RADII_METERS.find((candidate) => String(candidate) === radius) ?? 100;
 }
 
 export async function searchArea(
@@ -124,10 +122,7 @@ function addWiderButtons(keyboard: InlineKeyboard, area: SearchArea, languageCod
   const messages = messagesFor(languageCode).places;
   for (const radiusMeters of SEARCH_RADII_METERS.filter((radius) => radius > area.radiusMeters)) {
     keyboard
-      .text(
-        messages.upToButton(messages.radius(radiusMeters)),
-        placesData({ center: area.center, radiusMeters }),
-      )
+      .text(messages.upToButton(messages.radius(radiusMeters)), placesData(radiusMeters))
       .row();
   }
 }
@@ -146,42 +141,39 @@ export function nothingFound(
   return keyboard.inline_keyboard.length > 0 ? { text, keyboard } : { text };
 }
 
-export function otherPlacesKeyboard(area: SearchArea, languageCode: string | null): InlineKeyboard {
+export function otherPlacesKeyboard(
+  radiusMeters: SearchRadius,
+  languageCode: string | null,
+): InlineKeyboard {
   return new InlineKeyboard().text(
     messagesFor(languageCode).places.otherPlacesButton,
-    placesData(area),
+    placesData(radiusMeters),
   );
 }
 
 export function closedPlaceKeyboard(
   place: PlaceDetails,
-  area: SearchArea,
+  radiusMeters: SearchRadius,
   languageCode: string | null,
 ): InlineKeyboard {
   const messages = messagesFor(languageCode).places;
   return new InlineKeyboard()
     .text(messages.findMenuAnywayButton, `find-menu:${place.id}`)
     .row()
-    .text(messages.otherPlacesButton, placesData(area));
+    .text(messages.otherPlacesButton, placesData(radiusMeters));
 }
 
-function areaData({ center, radiusMeters }: SearchArea): string {
-  const latitude = center.latitude.toFixed(COORDINATE_DECIMALS);
-  const longitude = center.longitude.toFixed(COORDINATE_DECIMALS);
-  return `${radiusMeters}:${latitude}:${longitude}`;
-}
-
-function rounded(coordinate: number): number {
-  return Number(coordinate.toFixed(COORDINATE_DECIMALS));
+function areaData({ radiusMeters }: SearchArea): string {
+  return String(radiusMeters);
 }
 
 export function placeCard(
   place: PlaceDetails,
-  area: SearchArea,
+  center: Coordinates | undefined,
   languageCode: string | null,
 ): string {
   const messages = messagesFor(languageCode).places;
-  const distance = place.location ? distanceMeters(area.center, place.location) : undefined;
+  const distance = center && place.location ? distanceMeters(center, place.location) : undefined;
   const about = [
     place.kind,
     place.address ?? place.street,

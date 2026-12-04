@@ -63,8 +63,9 @@ import {
   placeList,
   type SearchArea,
   searchArea,
+  searchRadius,
 } from "./place-search.js";
-import type { PlaceDetails, PlacesClient, RememberedMenuSource } from "./places.js";
+import type { Coordinates, PlaceDetails, PlacesClient, RememberedMenuSource } from "./places.js";
 import { createPublicFetch } from "./public-fetch.js";
 import { recommend } from "./recommendation.js";
 import { startReplyDraft } from "./reply-draft.js";
@@ -123,6 +124,7 @@ export function createBot({
   transcriber,
 }: BotDependencies): Bot<BotContext> {
   const bot = new Bot<BotContext>(token, { botInfo });
+  const lastLocations = new Map<number, Coordinates>();
   const download: DownloadFile =
     downloadFile ??
     (async (fileId) => {
@@ -542,32 +544,40 @@ export function createBot({
     }
     await showMenuPage(context, session, menu, view, Number(page));
   });
+  const rememberedArea = async (context: BotContext, radius: string) => {
+    const center = lastLocations.get(context.user.id);
+    if (center) return areaFrom(radius, center);
+    await replyHtml(context, messagesFor(context.user.languageCode).places.listOutOfDate);
+    return undefined;
+  };
+
   bot.callbackQuery(PLACES_DATA, async (context) => {
     await context.answerCallbackQuery();
-    const [, radius = "", latitude = "", longitude = ""] = context.match;
-    await showPlaces(context, areaFrom(radius, latitude, longitude));
+    const area = await rememberedArea(context, context.match[1] ?? "");
+    if (area) await showPlaces(context, area);
   });
   bot.callbackQuery(MORE_PLACES_DATA, async (context) => {
     await context.answerCallbackQuery();
-    const [, radius = "", latitude = "", longitude = ""] = context.match;
-    await showPlaces(context, areaFrom(radius, latitude, longitude), morePlaces);
+    const area = await rememberedArea(context, context.match[1] ?? "");
+    if (area) await showPlaces(context, area, morePlaces);
   });
   bot.callbackQuery(PLACE_DATA, async (context) => {
     await context.answerCallbackQuery();
-    const [, radius = "", latitude = "", longitude = "", placeId = ""] = context.match;
-    const area = areaFrom(radius, latitude, longitude);
+    const [, radius = "", placeId = ""] = context.match;
+    const center = lastLocations.get(context.user.id);
+    const radiusMeters = searchRadius(radius);
     const languageCode = context.user.languageCode;
     const place = await placeDetails(context, placeId);
     if (!place) return;
-    await replyHtml(context, placeCard(place, area, languageCode), {
-      reply_markup: otherPlacesKeyboard(area, languageCode),
+    await replyHtml(context, placeCard(place, center, languageCode), {
+      reply_markup: otherPlacesKeyboard(radiusMeters, languageCode),
       noLinkPreview: true,
     });
     if (place.openNow === false) {
       await replyHtml(
         context,
         messagesFor(languageCode).places.closedQuestion(escapeHtml(place.name)),
-        { reply_markup: closedPlaceKeyboard(place, area, languageCode) },
+        { reply_markup: closedPlaceKeyboard(place, radiusMeters, languageCode) },
       );
       return;
     }
@@ -691,7 +701,9 @@ export function createBot({
   };
 
   bot.on("message:location", async (context) => {
-    await showPlaces(context, areaAround(context.message.location));
+    const { latitude, longitude } = context.message.location;
+    lastLocations.set(context.user.id, { latitude, longitude });
+    await showPlaces(context, areaAround({ latitude, longitude }));
   });
   bot.on("message", (context) =>
     replyHtml(context, messagesFor(context.user.languageCode).unsupportedMessageHint),

@@ -51,7 +51,7 @@ async function givenAnnsFoodProfile(changes: FoodProfileChanges) {
   await updateFoodProfile(testDatabase(), await annsUserId(), changes);
 }
 
-const nearHere = "100:50.08745:14.42067";
+const nearHere = "100";
 const louvreTap = `place:${nearHere}:cafe-1`;
 
 const louvre = {
@@ -109,13 +109,24 @@ function editedTexts(bot: ReturnType<typeof createTestBot>) {
     .map((call) => call.payload.text);
 }
 
-function louvreBot(...script: Parameters<typeof scriptedAi>) {
+async function afterLocationShared(
+  bot: ReturnType<typeof createTestBot>,
+  places: { searches: unknown[] },
+) {
+  await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
+  bot.calls.length = 0;
+  places.searches.length = 0;
+}
+
+async function louvreBot(...script: Parameters<typeof scriptedAi>) {
   const ai = scriptedAi(...script);
   const places = fakePlaces({
     nearby: { 100: [placeNear("cafe-1", "Café Louvre", 12)] },
     details: { "cafe-1": louvre },
   });
-  return { ai, places, bot: createTestBot({ ai, places }) };
+  const bot = createTestBot({ ai, places });
+  await afterLocationShared(bot, places);
+  return { ai, places, bot };
 }
 
 function lastMessage(bot: ReturnType<typeof createTestBot>) {
@@ -140,7 +151,7 @@ describe("Place Search from a location", () => {
 
     expect(places.searches).toEqual([
       {
-        center: { latitude: 50.087_45, longitude: 14.420_67 },
+        center: annsSpot,
         radiusMeters: 100,
         languageCode: "en",
       },
@@ -151,8 +162,8 @@ describe("Place Search from a location", () => {
     expect(buttonData(bot)).toEqual([
       ["Café Louvre · 12 m", `place:${nearHere}:cafe-1`],
       ["U Zlatého tygra · 20 m", `place:${nearHere}:bar-1`],
-      ["🔎 Up to 500 m", "places:500:50.08745:14.42067"],
-      ["🔎 Up to 1 km", "places:1000:50.08745:14.42067"],
+      ["🔎 Up to 500 m", "places:500"],
+      ["🔎 Up to 1 km", "places:1000"],
     ]);
   });
 
@@ -173,8 +184,8 @@ describe("Place Search from a location", () => {
       ["Place 40 · 40 m", `place:${nearHere}:place-40`],
       ["Place 60 · 60 m", `place:${nearHere}:place-60`],
       ["➕ 2 more places", `more:${nearHere}`],
-      ["🔎 Up to 500 m", "places:500:50.08745:14.42067"],
-      ["🔎 Up to 1 km", "places:1000:50.08745:14.42067"],
+      ["🔎 Up to 500 m", "places:500"],
+      ["🔎 Up to 1 km", "places:1000"],
     ]);
 
     await bot.sendUpdate(buttonTapUpdate(`more:${nearHere}`, englishAnn));
@@ -224,8 +235,8 @@ describe("Place Search from a location", () => {
       "🤷 I couldn't find any café, bar or restaurant within 100 m of you. Send me the menu as a link or a photo instead 📸",
     ]);
     expect(buttonData(bot)).toEqual([
-      ["🔎 Up to 500 m", "places:500:50.08745:14.42067"],
-      ["🔎 Up to 1 km", "places:1000:50.08745:14.42067"],
+      ["🔎 Up to 500 m", "places:500"],
+      ["🔎 Up to 1 km", "places:1000"],
     ]);
   });
 
@@ -237,49 +248,55 @@ describe("Place Search from a location", () => {
       },
     });
     const bot = createTestBot({ places });
+    await afterLocationShared(bot, places);
 
-    await bot.sendUpdate(buttonTapUpdate("places:500:50.08745:14.42067", englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("places:500", englishAnn));
 
     expect(places.searches.map((search) => search.radiusMeters)).toEqual([500]);
     expect(sentTexts(bot)).toEqual([
       "📍 Within 500 m I found these places. Which one do you want?",
     ]);
     expect(buttonData(bot)).toEqual([
-      ["U Fleků · 310 m", "place:500:50.08745:14.42067:bar-far"],
-      ["Kavárna · 420 m", "place:500:50.08745:14.42067:cafe-far"],
-      ["🔎 Up to 1 km", "places:1000:50.08745:14.42067"],
+      ["U Fleků · 310 m", "place:500:bar-far"],
+      ["Kavárna · 420 m", "place:500:cafe-far"],
+      ["🔎 Up to 1 km", "places:1000"],
     ]);
   });
 
   it("still offers 1 km when there's nothing within 500 m", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const bot = createTestBot({ places: fakePlaces() });
+    const places = fakePlaces();
+    const bot = createTestBot({ places });
+    await afterLocationShared(bot, places);
 
-    await bot.sendUpdate(buttonTapUpdate("places:500:50.08745:14.42067", englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("places:500", englishAnn));
 
     expect(sentTexts(bot)).toEqual([
       "🤷 There's no café, bar or restaurant within 500 m either. Send me the menu as a link or a photo 📸",
     ]);
-    expect(buttonData(bot)).toEqual([["🔎 Up to 1 km", "places:1000:50.08745:14.42067"]]);
+    expect(buttonData(bot)).toEqual([["🔎 Up to 1 km", "places:1000"]]);
   });
 
   it("looks within 1 km when asked, with nothing wider to offer", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const places = fakePlaces({ nearby: { 1000: [placeNear("cafe-far", "Kavárna", 720)] } });
     const bot = createTestBot({ places });
+    await afterLocationShared(bot, places);
 
-    await bot.sendUpdate(buttonTapUpdate("places:1000:50.08745:14.42067", englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("places:1000", englishAnn));
 
     expect(places.searches.map((search) => search.radiusMeters)).toEqual([1000]);
     expect(sentTexts(bot)).toEqual(["📍 Within 1 km I found these places. Which one do you want?"]);
-    expect(buttonData(bot)).toEqual([["Kavárna · 720 m", "place:1000:50.08745:14.42067:cafe-far"]]);
+    expect(buttonData(bot)).toEqual([["Kavárna · 720 m", "place:1000:cafe-far"]]);
   });
 
   it("says so when there's nothing within 1 km either", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const bot = createTestBot({ places: fakePlaces() });
+    const places = fakePlaces();
+    const bot = createTestBot({ places });
+    await afterLocationShared(bot, places);
 
-    await bot.sendUpdate(buttonTapUpdate("places:1000:50.08745:14.42067", englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("places:1000", englishAnn));
 
     expect(sentTexts(bot)).toEqual([
       "🤷 There's no café, bar or restaurant within 1 km either. Send me the menu as a link or a photo 📸",
@@ -304,6 +321,78 @@ function replyMarkups(bot: ReturnType<typeof createTestBot>) {
     .filter((call) => call.method === "sendMessage")
     .map((call) => call.payload.reply_markup);
 }
+
+describe("Where the User's location is kept", () => {
+  it("puts only meters in buttons, never coordinates", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const places = fakePlaces({
+      nearby: {
+        100: Array.from({ length: 7 }, (_, index) =>
+          placeNear(`place-${index}`, `Place ${index}`, 10 + index * 10),
+        ),
+        500: [placeNear("bar-far", "U Fleků", 310)],
+      },
+      details: { "place-0": { ...louvre, id: "place-0", openNow: false } },
+    });
+    const bot = createTestBot({ places });
+
+    await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("more:100", englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("places:500", englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("place:100:place-0", englishAnn));
+
+    const data = bot.calls.flatMap((call) => buttonsOf(call).map((button) => button.callback_data));
+    expect(data).toContain("places:500");
+    expect(data.filter((button) => /\d+\.\d+/.test(button))).toEqual([]);
+    expect(places.searches.map((search) => [search.radiusMeters, search.center])).toEqual([
+      [100, annsSpot],
+      [100, annsSpot],
+      [500, annsSpot],
+    ]);
+  });
+
+  it("asks for the location again when the bot has restarted since the list was sent", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const places = fakePlaces({ nearby: { 100: [placeNear("cafe-1", "Café Louvre", 12)] } });
+    await createTestBot({ places }).sendUpdate(locationUpdate(annsSpot, englishAnn));
+    const restarted = createTestBot({ places });
+
+    await restarted.sendUpdate(buttonTapUpdate("places:500", englishAnn));
+
+    expect(sentTexts(restarted)).toEqual([
+      "📍 This list is out of date. Tap “📍 I'm here” again and I'll look around once more.",
+    ]);
+    expect(places.searches).toHaveLength(1);
+  });
+
+  it("still shows a Place's card after a restart, without the distance", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const places = fakePlaces({ details: { "cafe-1": { ...louvre, openNow: false } } });
+    const bot = createTestBot({ places });
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+
+    expect(sentTexts(bot)[0]).toBe(
+      louvreCard.replace(" · 12 m", "").replace("open now", "closed now"),
+    );
+  });
+
+  it("keeps each User's location apart", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const bob = { id: 43, first_name: "Bob", language_code: "en" };
+    const bobsUser = await findOrCreateUser(testDatabase(), { ...bob, is_bot: false });
+    await updateFoodProfile(testDatabase(), bobsUser.id, completeProfile);
+    const bobsSpot = { latitude: 48.208_49, longitude: 16.372_08 };
+    const places = fakePlaces();
+    const bot = createTestBot({ places });
+
+    await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
+    await bot.sendUpdate(locationUpdate(bobsSpot, bob));
+    await bot.sendUpdate(buttonTapUpdate("places:500", englishAnn));
+
+    expect(places.searches.at(-1)).toMatchObject({ radiusMeters: 500, center: annsSpot });
+  });
+});
 
 describe("The I'm here button", () => {
   const hereKeyboard = {
@@ -353,7 +442,7 @@ describe("The I'm here button", () => {
 describe("Picking a Place", () => {
   it("reads nothing until the User taps a Place, even when only one is found", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const { ai, places, bot } = louvreBot();
+    const { ai, places, bot } = await louvreBot();
 
     await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
 
@@ -364,7 +453,7 @@ describe("Picking a Place", () => {
 
   it("sends a Place Card, finds the Place's own menu online and answers it like a sent link", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const { ai, bot } = louvreBot(
+    const { ai, bot } = await louvreBot(
       findsMenu({ url: louvreMenuUrl, belongsBy: "own_website" }),
       readsMenu(louvreMenu),
       describesItems([]),
@@ -435,7 +524,9 @@ describe("Picking a Place", () => {
       phone: "+420 737 237 675",
     };
     const ai = scriptedAi(findsNoMenu());
-    const bot = createTestBot({ ai, places: fakePlaces({ details: { "cafe-1": allDay } }) });
+    const places = fakePlaces({ details: { "cafe-1": allDay } });
+    const bot = createTestBot({ ai, places });
+    await afterLocationShared(bot, places);
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
 
@@ -450,6 +541,7 @@ describe("Picking a Place", () => {
     const ai = scriptedAi();
     const places = fakePlaces({ details: { "cafe-1": closedLouvre } });
     const bot = createTestBot({ ai, places });
+    await afterLocationShared(bot, places);
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
 
@@ -483,7 +575,7 @@ describe("Picking a Place", () => {
 
   it("shows the Places found again when the User wants another one", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const { bot } = louvreBot();
+    const { bot } = await louvreBot();
 
     await bot.sendUpdate(buttonTapUpdate(`places:${nearHere}`, englishAnn));
 
@@ -541,7 +633,7 @@ describe("Picking a Place", () => {
 
   it("says honestly when it can't find the menu, asks for a photo or a link and starts no Menu Session", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const { bot } = louvreBot(findsNoMenu());
+    const { bot } = await louvreBot(findsNoMenu());
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
 
@@ -593,7 +685,7 @@ describe("Picking a Place", () => {
     ],
   ])("never uses %s", async (_name, found) => {
     await givenAnnsFoodProfile(completeProfile);
-    const { bot } = louvreBot(findsMenu(found));
+    const { bot } = await louvreBot(findsMenu(found));
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
 
@@ -628,7 +720,7 @@ describe("Picking a Place", () => {
     ],
   ])("uses %s", async (_name, found, menuSource) => {
     await givenAnnsFoodProfile(completeProfile);
-    const { bot } = louvreBot(findsMenu(found), readsMenu(louvreMenu), describesItems([]));
+    const { bot } = await louvreBot(findsMenu(found), readsMenu(louvreMenu), describesItems([]));
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
     await bot.settle();
@@ -641,7 +733,7 @@ describe("Picking a Place", () => {
 
   it("uses the menu of this very branch when a chain has one, not the chain's general menu", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const { bot } = louvreBot(
+    const { bot } = await louvreBot(
       findsMenu({
         url: "https://chain.example.com/praha/menu",
         belongsBy: "chain_website",
@@ -666,7 +758,7 @@ describe("Picking a Place", () => {
 
   it("uses this branch's menu on the Place's own website too", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const { bot } = louvreBot(
+    const { bot } = await louvreBot(
       findsMenu({
         url: "https://www.cafelouvre.cz/menu",
         belongsBy: "own_website",
@@ -687,7 +779,7 @@ describe("Picking a Place", () => {
 
   it("keeps the chain's general menu when the branch menus are for other branches or other sites", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const { bot } = louvreBot(
+    const { bot } = await louvreBot(
       findsMenu({
         url: "https://chain.example.com/praha/menu",
         belongsBy: "chain_website",
@@ -717,7 +809,7 @@ describe("Picking a Place", () => {
       { source: "url", url: "https://example.com/earlier" },
       { pending: false },
     );
-    const { bot } = louvreBot(
+    const { bot } = await louvreBot(
       findsMenu({ url: louvreMenuUrl, belongsBy: "own_website" }),
       readsMenu(louvreMenu),
       describesItems([]),
@@ -743,7 +835,7 @@ describe("Picking a Place", () => {
       { source: "url", url: "https://example.com/earlier" },
       { pending: false },
     );
-    const { bot } = louvreBot();
+    const { bot } = await louvreBot();
 
     await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
 
@@ -752,7 +844,7 @@ describe("Picking a Place", () => {
 
   it("says something went wrong, not that there's no menu, when the menu search fails", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const { bot } = louvreBot(new Error("Claude is down"));
+    const { bot } = await louvreBot(new Error("Claude is down"));
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
 
@@ -761,11 +853,11 @@ describe("Picking a Place", () => {
     ]);
   });
 
-  it.each(["place:12:cafe-1", "further:50.08745:14.42067"])(
+  it.each(["place:12:cafe-1", "further:50.08745:14.42067", "places:500:50.08745:14.42067"])(
     "asks for the location again when a button from an older list (%s) is tapped",
     async (data) => {
       await givenAnnsFoodProfile(completeProfile);
-      const { places, bot } = louvreBot();
+      const { places, bot } = await louvreBot();
 
       await bot.sendUpdate(buttonTapUpdate(data, englishAnn));
 
@@ -789,7 +881,7 @@ describe("Picking a Place", () => {
 
   it("keeps no coordinates in the database after a full Place Search", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const { bot } = louvreBot(
+    const { bot } = await louvreBot(
       findsMenu({ url: louvreMenuUrl, belongsBy: "own_website" }),
       readsMenu(louvreMenu),
       describesItems([]),
@@ -820,7 +912,7 @@ describe("Place Search during Onboarding", () => {
 
   it("saves the menu it finds as pending, like a menu link sent during Onboarding", async () => {
     await givenAnnsFoodProfile(almostCompleteProfile);
-    const { bot } = louvreBot(findsMenu({ url: louvreMenuUrl, belongsBy: "own_website" }));
+    const { bot } = await louvreBot(findsMenu({ url: louvreMenuUrl, belongsBy: "own_website" }));
 
     await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
@@ -844,7 +936,7 @@ describe("Remembered menu links", () => {
   it("reads a verified menu link fresh, without a web search, the next time any User picks the Place", async () => {
     await givenAnnsFoodProfile(completeProfile);
     await givenBobsFoodProfile();
-    const { ai, bot } = louvreBot(
+    const { ai, bot } = await louvreBot(
       findsMenu({ url: louvreMenuUrl, belongsBy: "own_website" }),
       readsMenu(louvreMenu),
       describesItems([]),
@@ -890,7 +982,7 @@ describe("Remembered menu links", () => {
       url: oldMenuUrl,
       menuSource: "own_website",
     });
-    const { ai, bot } = louvreBot(
+    const { ai, bot } = await louvreBot(
       menuUnreadable(),
       findsMenu({ url: louvreMenuUrl, belongsBy: "own_website" }),
       readsMenu(louvreMenu),
@@ -920,7 +1012,7 @@ describe("Remembered menu links", () => {
 
   it("saves the link with the Place's name, but no menu content and no coordinates", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const { bot } = louvreBot(
+    const { bot } = await louvreBot(
       findsMenu({ url: louvreMenuUrl, belongsBy: "own_website" }),
       readsMenu(louvreMenu),
       describesItems([]),
@@ -1150,7 +1242,7 @@ describe("Menu links Users send for a Place", () => {
     await givenAnnsFoodProfile(completeProfile);
     await bobsUserId();
     const sentUrl = "https://www.cafelouvre.cz/jidelni-listek";
-    const { ai, bot } = louvreBot(
+    const { ai, bot } = await louvreBot(
       findsNoMenu(),
       menuLink(sentUrl),
       readsMenu(louvreMenu),
@@ -1179,7 +1271,7 @@ describe("Menu links Users send for a Place", () => {
   it("remembers a link elsewhere whose menu names the Place", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const sentUrl = "https://qr-menus.example.com/louvre";
-    const { bot } = louvreBot(
+    const { bot } = await louvreBot(
       findsNoMenu(),
       menuLink(sentUrl),
       readsMenu(louvreMenu),
@@ -1210,7 +1302,7 @@ describe("Menu links Users send for a Place", () => {
     ["a delivery service", "https://glovoapp.com/cz/en/prague/cafe-louvre", louvreMenu],
   ])("reads but never remembers %s", async (_name, sentUrl, menu) => {
     await givenAnnsFoodProfile(completeProfile);
-    const { bot } = louvreBot(
+    const { bot } = await louvreBot(
       findsNoMenu(),
       menuLink(sentUrl),
       readsMenu(menu),
@@ -1229,7 +1321,11 @@ describe("Menu links Users send for a Place", () => {
 
   it("remembers nothing for a link sent without a Place Search before it", async () => {
     await givenAnnsFoodProfile(completeProfile);
-    const { bot } = louvreBot(menuLink(louvreMenuUrl), readsMenu(louvreMenu), describesItems([]));
+    const { bot } = await louvreBot(
+      menuLink(louvreMenuUrl),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
 
     await bot.sendUpdate(textUpdate(louvreMenuUrl, englishAnn));
     await bot.settle();
@@ -1241,7 +1337,7 @@ describe("Menu links Users send for a Place", () => {
     await givenAnnsFoodProfile(completeProfile);
     const firstUrl = "https://www.cafelouvre.cz/jidelni-listek";
     const secondUrl = "https://www.cafelouvre.cz/napoje";
-    const { bot } = louvreBot(
+    const { bot } = await louvreBot(
       findsNoMenu(),
       menuLink(firstUrl),
       readsMenu(louvreMenu),
