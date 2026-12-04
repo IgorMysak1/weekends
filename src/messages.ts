@@ -94,6 +94,10 @@ type Translation = {
     menuFound: (link: string) => string;
     menuNotFound: (name: string) => string;
     checkingMapsPhotos: string;
+    foundByName: string;
+    nothingByName: (query: string) => string;
+    namedListOutOfDate: string;
+    sayTheName: string;
   };
   foodProfile: {
     heading: string;
@@ -235,6 +239,11 @@ const english: Translation = {
       `🤷 There's no other café, bar or restaurant within ${radius}. Send me the menu as a link or a photo 📸`,
     radius: (meters) => (meters >= 1000 ? `${meters / 1000} km` : `${meters} m`),
     otherPlacesButton: "↩️ Other places",
+    foundByName: "🔎 I found these places 👇 Which one do you mean?",
+    nothingByName: (query) =>
+      `🤷 I couldn't find <b>${query}</b>. Check the name or the city, or send me the menu as a link or a photo 📸`,
+    namedListOutOfDate: "🔎 This list is out of date. Type or say the place's name again.",
+    sayTheName: "✍️ Or just type or say the place's name and city.",
     listOutOfDate:
       "📍 This list is out of date. Tap “📍 I'm here” again and I'll look around once more.",
     findMenuAnywayButton: "📋 Find the menu anyway",
@@ -408,6 +417,11 @@ const ukrainian: Translation = {
       `🤷 У межах ${radius} немає інших кафе, барів чи ресторанів. Надішли мені меню посиланням або фото 📸`,
     radius: (meters) => (meters >= 1000 ? `${meters / 1000} км` : `${meters} м`),
     otherPlacesButton: "↩️ Інші заклади",
+    foundByName: "🔎 Я знайшов такі заклади 👇 Який саме ти маєш на увазі?",
+    nothingByName: (query) =>
+      `🤷 Я не знайшов <b>${query}</b>. Перевір назву чи місто або надішли мені меню посиланням чи фото 📸`,
+    namedListOutOfDate: "🔎 Цей список застарів. Напиши або скажи назву закладу ще раз.",
+    sayTheName: "✍️ Або просто напиши чи скажи назву закладу й місто.",
     listOutOfDate: "📍 Цей список застарів. Натисни «📍 Я тут» ще раз, і я знову пошукаю поруч.",
     findMenuAnywayButton: "📋 Все одно знайти меню",
     closedQuestion: (name) =>

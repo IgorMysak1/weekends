@@ -1,5 +1,6 @@
 import type { AiMessage } from "./ai-provider.js";
 import { type FoodProfile, nextQuestions, type RequiredField } from "./food-profile.js";
+import { findPlaceRule } from "./find-place-tool.js";
 import { MENU_RECEIVED_RULE, menuWishRule } from "./menu-received-tool.js";
 
 const FIELD_DESCRIPTIONS: Record<RequiredField, string> = {
@@ -19,6 +20,7 @@ export function onboardingSystemPrompt(
   profile: FoodProfile,
   clarificationPending: boolean,
   languageCode: string | null,
+  locationHeld = false,
 ): string {
   return [
     "You are Weekends, a friendly Telegram bot that helps people decide what to order in restaurants.",
@@ -41,6 +43,7 @@ export function onboardingSystemPrompt(
     "- Don't ask about budget. If the User mentions a budget or other notes on their own, save them.",
     "- Your message: one short line acknowledging what you saved, a blank line, then the questions (follow-ups or the next group) as a numbered list when there are several.",
     MENU_RECEIVED_RULE,
+    findPlaceRule(locationHeld),
     ...sharedRules(languageCode),
     "",
     "Current Food Profile (null = not answered yet, [] = the User said none):",
@@ -75,6 +78,7 @@ export function profileChatSystemPrompt(
   profile: FoodProfile,
   languageCode: string | null,
   activeMenu?: ActiveMenu,
+  locationHeld = false,
 ): string {
   return [
     "You are Weekends, a friendly Telegram bot that helps people decide what to order in restaurants.",
@@ -87,6 +91,7 @@ export function profileChatSystemPrompt(
     "- Call save_profile before writing anything, and don't narrate what you are about to do.",
     '- After saving, confirm briefly what changed, one line per change, starting with ✏️, for example: "✏️ <b>Allergies:</b> peanuts, shrimp".',
     MENU_RECEIVED_RULE,
+    findPlaceRule(locationHeld),
     ...(activeMenu ? activeMenuRules(activeMenu) : []),
     "- Answer questions about food and drinks helpfully (what a dish is, what pairs with what, what to try in a cuisine), in a few short sentences that fit the Food Profile.",
     activeMenu

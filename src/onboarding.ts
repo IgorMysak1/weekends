@@ -10,6 +10,7 @@ import {
   updateFoodProfile,
 } from "./food-profile-store.js";
 import { foodProfileSummary, questionsText } from "./food-profile-text.js";
+import { FIND_PLACE_TOOL, parsePlaceQuery, type PlaceQuery } from "./find-place-tool.js";
 import {
   MENU_RECEIVED_TOOL,
   parseMenuUrl,
@@ -33,7 +34,12 @@ import { parseSaveProfileInput, SAVE_PROFILE_TOOL } from "./save-profile-tool.js
 const MAX_AI_CALLS_PER_TURN = 4;
 const PARAGRAPH_BREAK = "\n\n";
 
-export type OnboardingReply = { text: string; menuUrl?: string; menuWish?: string };
+export type OnboardingReply = {
+  text: string;
+  menuUrl?: string;
+  menuWish?: string;
+  placeQuery?: PlaceQuery;
+};
 
 export async function startOnboarding(
   database: Database,
@@ -72,6 +78,7 @@ export async function answerDuringOnboarding(
   user: User,
   text: string,
   onText?: OnText,
+  locationHeld = false,
 ): Promise<OnboardingReply> {
   const wasPending = await isClarificationPending(database, user.id);
   const turn = await runProfileTurn({
@@ -84,12 +91,14 @@ export async function answerDuringOnboarding(
     ],
     clarificationPending: wasPending,
     systemPrompt: (profile, clarificationPending) =>
-      onboardingSystemPrompt(profile, clarificationPending, user.languageCode),
+      onboardingSystemPrompt(profile, clarificationPending, user.languageCode, locationHeld),
     progressNote: (profile, clarificationPending) =>
       `Saved.\n${nextStepInstruction(profile, clarificationPending)}`,
     onText,
+    locationHeld,
   });
   if (turn.menuUrl) return { text: turn.text, menuUrl: turn.menuUrl };
+  if (turn.placeQuery) return { text: turn.text, placeQuery: turn.placeQuery };
 
   const next = nextQuestions(turn.profile);
   const waitingForFollowUp = turn.clarificationPending && Boolean(turn.text);
@@ -117,6 +126,7 @@ export async function answerAfterOnboarding(
   text: string,
   onText?: OnText,
   activeMenu?: ActiveMenu,
+  locationHeld = false,
 ): Promise<OnboardingReply> {
   const turn = await runProfileTurn({
     database,
@@ -125,11 +135,14 @@ export async function answerAfterOnboarding(
     messages: [...(activeMenu?.history ?? []), { role: "user", content: text }],
     clarificationPending: false,
     tools: activeMenu ? [RECOMMEND_FROM_MENU_TOOL] : [],
-    systemPrompt: (profile) => profileChatSystemPrompt(profile, user.languageCode, activeMenu),
+    systemPrompt: (profile) =>
+      profileChatSystemPrompt(profile, user.languageCode, activeMenu, locationHeld),
     progressNote: () => "Saved. Now confirm briefly what changed.",
     onText,
+    locationHeld,
   });
   if (turn.menuUrl) return { text: turn.text, menuUrl: turn.menuUrl };
+  if (turn.placeQuery) return { text: turn.text, placeQuery: turn.placeQuery };
   if (turn.menuWish) return { text: turn.text, menuWish: turn.menuWish };
   return { text: turn.text || messagesFor(user.languageCode).onboarding.askForMenu };
 }
@@ -144,6 +157,7 @@ type ProfileTurn = {
   systemPrompt: (profile: FoodProfile, clarificationPending: boolean) => string;
   progressNote: (profile: FoodProfile, clarificationPending: boolean) => string;
   onText?: OnText;
+  locationHeld: boolean;
 };
 
 type TurnResult = {
@@ -152,6 +166,7 @@ type TurnResult = {
   text: string;
   menuUrl?: string;
   menuWish?: string;
+  placeQuery?: PlaceQuery;
 };
 
 async function runProfileTurn({
@@ -164,6 +179,7 @@ async function runProfileTurn({
   systemPrompt,
   progressNote,
   onText,
+  locationHeld,
 }: ProfileTurn): Promise<TurnResult> {
   let profile = await findFoodProfile(database, user.id);
   let clarificationPending = pendingAtStart;
@@ -171,13 +187,14 @@ async function runProfileTurn({
   const paragraphs: string[] = [];
   let menuUrl: string | undefined;
   let menuWish: string | undefined;
+  let placeQuery: PlaceQuery | undefined;
 
   for (let call = 0; call < MAX_AI_CALLS_PER_TURN; call++) {
     const response = await ai.respond(
       {
         system,
         messages,
-        tools: [SAVE_PROFILE_TOOL, MENU_RECEIVED_TOOL, ...tools],
+        tools: [SAVE_PROFILE_TOOL, MENU_RECEIVED_TOOL, FIND_PLACE_TOOL, ...tools],
       },
       (textSoFar) => onText?.(joinParagraphs([...paragraphs, withoutLeakedToolCalls(textSoFar)])),
     );
@@ -214,6 +231,22 @@ async function runProfileTurn({
         });
         continue;
       }
+      if (toolCall.name === FIND_PLACE_TOOL.name) {
+        const query = parsePlaceQuery(toolCall.input);
+        const searchable = query && (query.near || locationHeld) ? query : undefined;
+        placeQuery ??= searchable;
+        results.push({
+          type: "tool_result",
+          toolCallId: toolCall.id,
+          content: !query
+            ? "The Place is missing."
+            : searchable
+              ? "The app will search for the Place and answer."
+              : "I don't know where the User is. Ask them in one short question which city, area or street the Place is in (a country alone isn't enough).",
+          isError: !searchable,
+        });
+        continue;
+      }
       if (toolCall.name !== SAVE_PROFILE_TOOL.name) {
         results.push({
           type: "tool_result",
@@ -233,9 +266,16 @@ async function runProfileTurn({
       });
     }
     messages.push({ role: "user", content: results });
-    if (menuUrl || menuWish) break;
+    if (menuUrl || menuWish || placeQuery) break;
   }
-  return { profile, clarificationPending, text: joinParagraphs(paragraphs), menuUrl, menuWish };
+  return {
+    profile,
+    clarificationPending,
+    text: joinParagraphs(paragraphs),
+    menuUrl,
+    menuWish,
+    placeQuery,
+  };
 }
 
 function withoutLeakedToolCalls(text: string): string {

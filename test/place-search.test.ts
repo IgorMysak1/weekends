@@ -10,6 +10,7 @@ import {
   describesItems,
   findsMenu,
   findsNoMenu,
+  findsPlace,
   menuLink,
   menuUnreadable,
   picksMenuPhotos,
@@ -28,7 +29,9 @@ import {
   locationUpdate,
   sentTexts,
   textUpdate,
+  voiceUpdate,
 } from "./harness.js";
+import { hears } from "./fake-transcriber.js";
 
 const englishAnn = { ...ann, language_code: "en" };
 
@@ -200,7 +203,7 @@ describe("Place Search from a location", () => {
 
     expect(places.searches.map((search) => search.radiusMeters)).toEqual([25, 50]);
     expect(sentTexts(bot).at(-1)).toBe(
-      "📍 Within 50 m I also found these places 👇 Which one are you at?",
+      "📍 Within 50 m I also found these places 👇 Which one are you at?\n\n✍️ Or just type or say the place's name and city.",
     );
     expect(buttonData(bot)).toEqual([
       ["U Zlatého tygra · 40 m", "place:25:50:bar-1"],
@@ -270,7 +273,7 @@ describe("Place Search from a location", () => {
     await bot.sendUpdate(buttonTapUpdate("next:25", englishAnn));
 
     expect(sentTexts(bot).at(-1)).toBe(
-      "🤷 There's no other café, bar or restaurant within 150 m. Search wider, or send me the menu as a link or a photo 📸",
+      "🤷 There's no other café, bar or restaurant within 150 m. Search wider, or send me the menu as a link or a photo 📸\n\n✍️ Or just type or say the place's name and city.",
     );
     expect(buttonData(bot)).toEqual([["🔎 Search wider (500 m)", "next:150"]]);
   });
@@ -295,7 +298,7 @@ describe("Place Search from a location", () => {
 
     expect(places.searches.map((search) => search.radiusMeters)).toEqual([25, 50, 150, 500]);
     expect(sentTexts(bot).at(-1)).toBe(
-      "📍 Within 500 m I also found these places 👇 Which one are you at?",
+      "📍 Within 500 m I also found these places 👇 Which one are you at?\n\n✍️ Or just type or say the place's name and city.",
     );
     expect(buttonData(bot)).toEqual([
       ["U Fleků · 310 m", "place:150:500:bar-far"],
@@ -312,7 +315,7 @@ describe("Place Search from a location", () => {
     await bot.sendUpdate(buttonTapUpdate("next:150", englishAnn));
 
     expect(sentTexts(bot).at(-1)).toBe(
-      "🤷 There's no other café, bar or restaurant within 500 m. Send me the menu as a link or a photo 📸",
+      "🤷 There's no other café, bar or restaurant within 500 m. Send me the menu as a link or a photo 📸\n\n✍️ Or just type or say the place's name and city.",
     );
     expect(buttonData(bot)).toEqual([]);
   });
@@ -1442,5 +1445,273 @@ describe("Menu links Users send for a Place", () => {
     await bot.settle();
 
     expect(await findMenuLink(testDatabase(), "cafe-1")).toMatchObject({ url: firstUrl });
+  });
+});
+
+async function louvreByName(...script: Parameters<typeof scriptedAi>) {
+  const ai = scriptedAi(findsPlace({ place: "Café Louvre", near: "Prague" }), ...script);
+  const places = fakePlaces({
+    named: { "Café Louvre, Prague": [placeNear("cafe-1", "Café Louvre", 12)] },
+    details: { "cafe-1": louvre },
+  });
+  const bot = createTestBot({ ai, places });
+  await bot.sendUpdate(textUpdate("Café Louvre in Prague", englishAnn));
+  bot.calls.length = 0;
+  return { ai, places, bot };
+}
+
+describe("Place Search by name", () => {
+  const lokal = {
+    id: "lokal-1",
+    name: "Lokál Dlouhá",
+    street: "Dlouhá",
+    location: { latitude: 50.09, longitude: 14.426 },
+  };
+
+  it("searches for a Place the User names with its city and lists the matches as name-only buttons", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const places = fakePlaces({ named: { "Lokál, Prague": [lokal] } });
+    const bot = createTestBot({
+      ai: scriptedAi(findsPlace({ place: "Lokál", near: "Prague" })),
+      places,
+    });
+
+    await bot.sendUpdate(textUpdate("menu of Lokál in Prague", englishAnn));
+
+    expect(places.nameSearches).toEqual([{ query: "Lokál, Prague", languageCode: "en" }]);
+    expect(sentTexts(bot)).toEqual(["🔎 I found these places 👇 Which one do you mean?"]);
+    expect(buttonData(bot)).toEqual([["Lokál Dlouhá", "named:lokal-1"]]);
+  });
+
+  it("asks one short question instead of searching when it doesn't know where the Place is", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const places = fakePlaces();
+    const ai = scriptedAi(findsPlace({ place: "Kofeinia" }), says("Which city is Kofeinia in?"));
+    const bot = createTestBot({ ai, places });
+
+    await bot.sendUpdate(textUpdate("what's good at Kofeinia?", englishAnn));
+
+    expect(places.nameSearches).toEqual([]);
+    expect(sentTexts(bot)).toEqual(["Which city is Kofeinia in?"]);
+  });
+
+  it("searches near the location the bot holds when the User names no place, showing twins' distance", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const places = fakePlaces({
+      named: {
+        Starbucks: [
+          placeNear("sb-far", "Starbucks", 900, "Wenceslas Square"),
+          placeNear("sb-near", "Starbucks", 300, "Národní"),
+          placeNear("cafe-1", "Café Louvre", 12),
+        ],
+      },
+    });
+    const bot = createTestBot({ ai: scriptedAi(findsPlace({ place: "Starbucks" })), places });
+    await afterLocationShared(bot, places);
+
+    await bot.sendUpdate(textUpdate("menu of the Starbucks", englishAnn));
+
+    expect(places.nameSearches).toEqual([
+      { query: "Starbucks", near: annsSpot, languageCode: "en" },
+    ]);
+    expect(buttonData(bot)).toEqual([
+      ["Starbucks · 900 m", "named:sb-far"],
+      ["Starbucks · 300 m", "named:sb-near"],
+      ["Café Louvre", "named:cafe-1"],
+    ]);
+  });
+
+  it("searches where the User says, not where they are, and tells twins apart by street", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const places = fakePlaces({
+      named: {
+        "Kofeinia, Kyiv": [
+          { ...lokal, id: "k-1", name: "Kofeinia", street: "Khreshchatyk" },
+          { ...lokal, id: "k-2", name: "Kofeinia", street: "Saksahanskoho" },
+        ],
+      },
+    });
+    const bot = createTestBot({
+      ai: scriptedAi(findsPlace({ place: "Kofeinia", near: "Kyiv" })),
+      places,
+    });
+
+    await bot.sendUpdate(textUpdate("Kofeinia in Kyiv", englishAnn));
+
+    expect(places.nameSearches).toEqual([{ query: "Kofeinia, Kyiv", languageCode: "en" }]);
+    expect(buttonData(bot)).toEqual([
+      ["Kofeinia · Khreshchatyk", "named:k-1"],
+      ["Kofeinia · Saksahanskoho", "named:k-2"],
+    ]);
+  });
+
+  it("tells twins apart by street when the User names a city, even while a location is held", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const places = fakePlaces({
+      named: {
+        "Kofeinia, Kyiv": [
+          { ...lokal, id: "k-1", name: "Kofeinia", street: "Khreshchatyk" },
+          { ...lokal, id: "k-2", name: "Kofeinia", street: "Saksahanskoho" },
+        ],
+      },
+    });
+    const bot = createTestBot({
+      ai: scriptedAi(findsPlace({ place: "Kofeinia", near: "Kyiv" })),
+      places,
+    });
+    await afterLocationShared(bot, places);
+
+    await bot.sendUpdate(textUpdate("Kofeinia in Kyiv", englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("named-places", englishAnn));
+
+    expect(places.nameSearches).toEqual([{ query: "Kofeinia, Kyiv", languageCode: "en" }]);
+    expect(buttonData(bot)).toEqual([
+      ["Kofeinia · Khreshchatyk", "named:k-1"],
+      ["Kofeinia · Saksahanskoho", "named:k-2"],
+    ]);
+  });
+
+  it("gives the same Place Card and menu as a nearby Place when the User taps a match", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { bot } = await louvreByName(
+      findsMenu({ url: louvreMenuUrl, belongsBy: "own_website" }),
+      readsMenu(louvreMenu),
+      describesItems([]),
+    );
+
+    await bot.sendUpdate(buttonTapUpdate("named:cafe-1", englishAnn));
+    await bot.settle();
+
+    expect(sentTexts(bot)).toEqual([
+      louvreCard.replace(" · 12 m", ""),
+      "🔎 Looking for the menu of <b>Café Louvre</b> online…",
+    ]);
+    const card = bot.calls.find((call) => call.payload.text === louvreCard.replace(" · 12 m", ""));
+    expect(buttonsOf(card).map((button) => button.callback_data)).toEqual(["named-places"]);
+    expect(editedTexts(bot).at(-1)).toBe(louvreSummary);
+    expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
+      url: louvreMenuUrl,
+      googlePlaceId: "cafe-1",
+    });
+  });
+
+  it("stops at a closed match and can show the matches again", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { bot, places } = await louvreByName();
+    places.details = async () => ({ ...louvre, openNow: false });
+
+    await bot.sendUpdate(buttonTapUpdate("named:cafe-1", englishAnn));
+
+    expect(buttonData(bot)).toEqual([
+      ["📋 Find the menu anyway", "find-menu:cafe-1"],
+      ["↩️ Other places", "named-places"],
+    ]);
+
+    await bot.sendUpdate(buttonTapUpdate("named-places", englishAnn));
+
+    expect(sentTexts(bot).at(-1)).toBe("🔎 I found these places 👇 Which one do you mean?");
+    expect(buttonData(bot)).toEqual([["Café Louvre", "named:cafe-1"]]);
+    expect(places.nameSearches).toHaveLength(1);
+  });
+
+  it("asks for the name again when the bot has restarted since the matches were sent", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const bot = createTestBot();
+
+    await bot.sendUpdate(buttonTapUpdate("named-places", englishAnn));
+
+    expect(sentTexts(bot)).toEqual([
+      "🔎 This list is out of date. Type or say the place's name again.",
+    ]);
+  });
+
+  it("starts a Place Search during a Menu Session, while a question about the menu stays a follow-up", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const ai = scriptedAi(
+      menuLink(louvreMenuUrl),
+      readsMenu(louvreMenu),
+      describesItems([]),
+      says("The ham and eggs aren't spicy."),
+      findsPlace({ place: "Lokál", near: "Prague" }),
+    );
+    const places = fakePlaces({ named: { "Lokál, Prague": [lokal] } });
+    const bot = createTestBot({ ai, places });
+    await bot.sendUpdate(textUpdate(louvreMenuUrl, englishAnn));
+    await bot.settle();
+    const session = await findActiveMenuSession(testDatabase(), await annsUserId());
+
+    await bot.sendUpdate(textUpdate("are the ham and eggs spicy?", englishAnn));
+    await bot.sendUpdate(textUpdate("and what about Lokál in Prague?", englishAnn));
+
+    expect(sentTexts(bot).slice(-2)).toEqual([
+      "The ham and eggs aren't spicy.",
+      "🔎 I found these places 👇 Which one do you mean?",
+    ]);
+    expect(ai.requests.at(-1)?.tools.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining(["find_place", "recommend_from_menu"]),
+    );
+    expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
+      id: session?.id,
+    });
+  });
+
+  it("understands a spoken request for a Place like a typed one", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const places = fakePlaces({ named: { "Lokál, Prague": [lokal] } });
+    const ai = scriptedAi(findsPlace({ place: "Lokál", near: "Prague" }));
+    const bot = createTestBot({
+      ai,
+      places,
+      transcriber: hears({ "voice-file": "menu of Lokál in Prague" }),
+    });
+
+    await bot.sendUpdate(voiceUpdate(englishAnn));
+
+    expect(ai.requests[0]?.messages.at(-1)).toEqual({
+      role: "user",
+      content: "menu of Lokál in Prague",
+    });
+    expect(buttonData(bot)).toEqual([["Lokál Dlouhá", "named:lokal-1"]]);
+  });
+
+  it("says so when nothing matches the name", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const bot = createTestBot({
+      ai: scriptedAi(findsPlace({ place: "Kofeinia", near: "Lviv" })),
+      places: fakePlaces(),
+    });
+
+    await bot.sendUpdate(textUpdate("Kofeinia in Lviv", englishAnn));
+
+    expect(sentTexts(bot)).toEqual([
+      "🤷 I couldn't find <b>Kofeinia, Lviv</b>. Check the name or the city, or send me the menu as a link or a photo 📸",
+    ]);
+  });
+
+  it("apologises and suggests a link or a photo when Google Places fails", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const bot = createTestBot({
+      ai: scriptedAi(findsPlace({ place: "Lokál", near: "Prague" })),
+      places: fakePlaces({ failing: true }),
+    });
+
+    await bot.sendUpdate(textUpdate("menu of Lokál in Prague", englishAnn));
+
+    expect(sentTexts(bot)).toEqual([expect.stringContaining("can't look up places")]);
+  });
+
+  it("tells the User they can type or say the name after Not here", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const places = fakePlaces({
+      nearby: { 25: [placeNear("cafe-1", "Café Louvre", 12)], 50: [lokal] },
+    });
+    const bot = createTestBot({ places });
+    await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
+
+    await bot.sendUpdate(buttonTapUpdate("next:25", englishAnn));
+
+    expect(sentTexts(bot).at(-1)).toMatch(
+      /\n\n✍️ Or just type or say the place's name and city\.$/,
+    );
   });
 });

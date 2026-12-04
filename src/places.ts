@@ -30,8 +30,15 @@ export type NearbySearch = {
   languageCode: string | null;
 };
 
+export type NameSearch = {
+  query: string;
+  near?: Coordinates;
+  languageCode: string | null;
+};
+
 export interface PlacesClient {
   nearby(search: NearbySearch): Promise<NearbyPlace[]>;
+  byName(search: NameSearch): Promise<NearbyPlace[]>;
   details(placeId: string, languageCode: string | null): Promise<PlaceDetails>;
   photo(name: string, maxPixels: number): Promise<Uint8Array>;
 }

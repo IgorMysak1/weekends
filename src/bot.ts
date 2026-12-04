@@ -56,6 +56,12 @@ import {
   PLACE_DATA,
   MORE_PLACES_DATA,
   morePlaces,
+  NAMED_PLACE_DATA,
+  NAMED_PLACES_DATA,
+  namedPlaceList,
+  type NamedPlaces,
+  nameQuery,
+  nearbyPlacesData,
   NEXT_PLACES_DATA,
   PLACES_DATA,
   placeCard,
@@ -66,6 +72,7 @@ import {
   searchFurther,
   shownUpTo,
 } from "./place-search.js";
+import type { PlaceQuery } from "./find-place-tool.js";
 import type { Coordinates, PlaceDetails, PlacesClient, RememberedMenuSource } from "./places.js";
 import { createPublicFetch } from "./public-fetch.js";
 import { recommend } from "./recommendation.js";
@@ -126,6 +133,7 @@ export function createBot({
 }: BotDependencies): Bot<BotContext> {
   const bot = new Bot<BotContext>(token, { botInfo });
   const lastLocations = new Map<number, Coordinates>();
+  const lastNamedPlaces = new Map<number, NamedPlaces>();
   const download: DownloadFile =
     downloadFile ??
     (async (fileId) => {
@@ -570,27 +578,45 @@ export function createBot({
     const center = await rememberedLocation(context);
     if (center) await showPlaces(context, { center, ...ringFrom(shown, radius) }, morePlaces);
   });
-  bot.callbackQuery(PLACE_DATA, async (context) => {
-    await context.answerCallbackQuery();
-    const [, shown = "", radius = "", placeId = ""] = context.match;
+  const pickPlace = async (context: BotContext, placeId: string, otherPlacesData: string) => {
     const center = lastLocations.get(context.user.id);
-    const ring = ringFrom(shown, radius);
     const languageCode = context.user.languageCode;
     const place = await placeDetails(context, placeId);
     if (!place) return;
     await replyHtml(context, placeCard(place, center, languageCode), {
-      reply_markup: otherPlacesKeyboard(ring, languageCode),
+      reply_markup: otherPlacesKeyboard(otherPlacesData, languageCode),
       noLinkPreview: true,
     });
     if (place.openNow === false) {
       await replyHtml(
         context,
         messagesFor(languageCode).places.closedQuestion(escapeHtml(place.name)),
-        { reply_markup: closedPlaceKeyboard(place, ring, languageCode) },
+        { reply_markup: closedPlaceKeyboard(place, otherPlacesData, languageCode) },
       );
       return;
     }
     await findMenuOnline(context, place);
+  };
+
+  bot.callbackQuery(PLACE_DATA, async (context) => {
+    await context.answerCallbackQuery();
+    const [, shown = "", radius = "", placeId = ""] = context.match;
+    await pickPlace(context, placeId, nearbyPlacesData(ringFrom(shown, radius)));
+  });
+  bot.callbackQuery(NAMED_PLACE_DATA, async (context) => {
+    await context.answerCallbackQuery();
+    await pickPlace(context, context.match[1] ?? "", NAMED_PLACES_DATA);
+  });
+  bot.callbackQuery(NAMED_PLACES_DATA, async (context) => {
+    await context.answerCallbackQuery();
+    const languageCode = context.user.languageCode;
+    const named = lastNamedPlaces.get(context.user.id);
+    if (!named) {
+      await replyHtml(context, messagesFor(languageCode).places.namedListOutOfDate);
+      return;
+    }
+    const answer = namedPlaceList(named, languageCode);
+    await replyHtml(context, answer.text, { reply_markup: answer.keyboard });
   });
   bot.callbackQuery(FIND_MENU_DATA, async (context) => {
     await context.answerCallbackQuery();
@@ -598,7 +624,7 @@ export function createBot({
     const place = await placeDetails(context, context.match[1] ?? "");
     if (place) await findMenuOnline(context, place);
   });
-  bot.callbackQuery(/^(place|places|further|more|next):/, async (context) => {
+  bot.callbackQuery(/^(place|places|further|more|next|named):/, async (context) => {
     await context.answerCallbackQuery();
     await replyHtml(context, messagesFor(context.user.languageCode).places.listOutOfDate);
   });
@@ -606,8 +632,31 @@ export function createBot({
     await context.answerCallbackQuery();
     await replyHtml(context, messagesFor(context.user.languageCode).menu.menuGone);
   });
+  const searchByName = async (context: BotContext, query: PlaceQuery): Promise<BotReply> => {
+    const languageCode = context.user.languageCode;
+    const searchedNear = query.near ? undefined : lastLocations.get(context.user.id);
+    const messages = messagesFor(languageCode).places;
+    const text = nameQuery(query);
+    let found;
+    try {
+      found = await places.byName({
+        query: text,
+        ...(searchedNear ? { near: searchedNear } : {}),
+        languageCode,
+      });
+    } catch (error) {
+      console.error("Place Search failed", error instanceof Error ? error.message : error);
+      return { text: messages.unavailable };
+    }
+    if (found.length === 0) return { text: messages.nothingByName(escapeHtml(text)) };
+    const named = { found, ...(searchedNear ? { searchedNear } : {}) };
+    lastNamedPlaces.set(context.user.id, named);
+    return namedPlaceList(named, languageCode);
+  };
+
   const answerText = async (context: BotContext, text: string) => {
     const finished = await isOnboardingFinished(database, context.user.id);
+    const locationHeld = lastLocations.has(context.user.id);
     const activeSession = finished
       ? await findActiveMenuSession(database, context.user.id)
       : undefined;
@@ -630,8 +679,10 @@ export function createBot({
                   history: await loadSessionHistory(database, activeSession.id),
                 }
               : undefined,
+            locationHeld,
           )
-        : await answerDuringOnboarding(database, ai, context.user, text, onText);
+        : await answerDuringOnboarding(database, ai, context.user, text, onText, locationHeld);
+      if (reply.placeQuery) return searchByName(context, reply.placeQuery);
       if (!finished && !reply.menuUrl && (await isOnboardingFinished(database, context.user.id))) {
         return { ...reply, keyboard: hereKeyboard(context.user.languageCode) };
       }
@@ -726,7 +777,11 @@ export function createBot({
     const { area, found } = result;
     const answer =
       found.length > 0 ? placeList(found, area, languageCode) : nothingFound(area, languageCode);
-    await replyHtml(context, answer.text, { reply_markup: answer.keyboard });
+    const text =
+      shownUpToMeters > 0
+        ? `${answer.text}\n\n${messagesFor(languageCode).places.sayTheName}`
+        : answer.text;
+    await replyHtml(context, text, { reply_markup: answer.keyboard });
   };
 
   bot.on("message:location", async (context) => {

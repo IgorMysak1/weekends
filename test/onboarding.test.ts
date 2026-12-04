@@ -407,6 +407,7 @@ describe("After Onboarding", () => {
     expect(ai.requests[0]?.tools.map((tool) => tool.name)).toEqual([
       "save_profile",
       "menu_received",
+      "find_place",
     ]);
     expect(sentTexts(bot)).toEqual(["✏️ Updated: <b>diet</b> → vegetarian"]);
 

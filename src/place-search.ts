@@ -1,4 +1,5 @@
 import { InlineKeyboard } from "grammy";
+import type { PlaceQuery } from "./find-place-tool.js";
 import { escapeHtml, link } from "./html.js";
 import { messagesFor } from "./messages.js";
 import {
@@ -30,6 +31,8 @@ export const MORE_PLACES_DATA = new RegExp(`^more:${RING_PATTERN}$`);
 export const PLACE_DATA = new RegExp(String.raw`^place:${RING_PATTERN}:([\w-]+)$`);
 export const NEXT_PLACES_DATA = new RegExp(`^next:(${SHOWN_UP_TO_METERS.join("|")})$`);
 export const FIND_MENU_DATA = /^find-menu:([\w-]+)$/;
+export const NAMED_PLACE_DATA = /^named:([\w-]+)$/;
+export const NAMED_PLACES_DATA = "named-places";
 
 const MAX_CALLBACK_DATA_BYTES = 64;
 
@@ -147,6 +150,32 @@ function placeButtons(
   return keyboard;
 }
 
+export function nameQuery({ place, near }: PlaceQuery): string {
+  return near ? `${place}, ${near}` : place;
+}
+
+export type NamedPlaces = { found: NearbyPlace[]; searchedNear?: Coordinates };
+
+export function namedPlaceList(
+  { found, searchedNear }: NamedPlaces,
+  languageCode: string | null,
+): { text: string; keyboard: InlineKeyboard } {
+  const messages = messagesFor(languageCode).places;
+  const keyboard = new InlineKeyboard();
+  for (const place of found) {
+    const data = `named:${place.id}`;
+    if (Buffer.byteLength(data) > MAX_CALLBACK_DATA_BYTES) continue;
+    const twin = found.some((other) => other !== place && other.name === place.name);
+    const detail = !twin
+      ? undefined
+      : searchedNear
+        ? messages.distance(distanceMeters(searchedNear, place.location))
+        : place.street;
+    keyboard.text(detail ? `${place.name} · ${detail}` : place.name, data).row();
+  }
+  return { text: messages.foundByName, keyboard };
+}
+
 export function nothingFound(
   ring: SearchRing,
   languageCode: string | null,
@@ -166,23 +195,30 @@ export function nothingFound(
   };
 }
 
-export function otherPlacesKeyboard(ring: SearchRing, languageCode: string | null): InlineKeyboard {
+export function nearbyPlacesData(ring: SearchRing): string {
+  return `places:${ringData(ring)}`;
+}
+
+export function otherPlacesKeyboard(
+  otherPlacesData: string,
+  languageCode: string | null,
+): InlineKeyboard {
   return new InlineKeyboard().text(
     messagesFor(languageCode).places.otherPlacesButton,
-    `places:${ringData(ring)}`,
+    otherPlacesData,
   );
 }
 
 export function closedPlaceKeyboard(
   place: PlaceDetails,
-  ring: SearchRing,
+  otherPlacesData: string,
   languageCode: string | null,
 ): InlineKeyboard {
   const messages = messagesFor(languageCode).places;
   return new InlineKeyboard()
     .text(messages.findMenuAnywayButton, `find-menu:${place.id}`)
     .row()
-    .text(messages.otherPlacesButton, `places:${ringData(ring)}`);
+    .text(messages.otherPlacesButton, otherPlacesData);
 }
 
 function ringData({ shownUpToMeters, radiusMeters }: SearchRing): string {

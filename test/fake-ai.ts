@@ -1,4 +1,5 @@
 import type { AiProvider, AiRequest, AiResponse, AiToolCall } from "../src/ai-provider.js";
+import { FIND_PLACE_TOOL, type PlaceQuery } from "../src/find-place-tool.js";
 import { MENU_RECEIVED_TOOL, RECOMMEND_FROM_MENU_TOOL } from "../src/menu-received-tool.js";
 import { DESCRIBE_ITEMS_TOOL } from "../src/menu-preparation.js";
 import { DESCRIBE_MENU_TOOL, MENU_UNREADABLE_TOOL, READ_MENU_TOOL } from "../src/menu-reading.js";
@@ -86,6 +87,10 @@ export function recommends(input: Record<string, unknown>): AiResponse {
 
 export function menuWish(wish: string): AiResponse {
   return callsTool(RECOMMEND_FROM_MENU_TOOL.name, { wish });
+}
+
+export function findsPlace(input: PlaceQuery): AiResponse {
+  return callsTool(FIND_PLACE_TOOL.name, input);
 }
 
 export function findsMenu(input: Record<string, unknown>): AiResponse {

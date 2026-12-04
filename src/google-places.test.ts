@@ -82,6 +82,59 @@ describe("Google Places client", () => {
     });
   });
 
+  it("searches by name for the 5 likeliest Places, leaning towards a location when given", async () => {
+    const google = fakeGoogle({
+      places: [
+        {
+          id: "ChIJkofeinia",
+          displayName: { text: "Kofeinia" },
+          location: { latitude: 50.4475, longitude: 30.5225 },
+          addressComponents: [{ longText: "Khreshchatyk", types: ["route"] }],
+        },
+      ],
+    });
+    const places = createGooglePlaces("maps-key", { fetchPage: google.fetchPage });
+
+    const found = await places.byName({
+      query: "Kofeinia",
+      near: { latitude: 50.45, longitude: 30.52 },
+      languageCode: "uk-UA",
+    });
+
+    expect(found).toEqual([
+      {
+        id: "ChIJkofeinia",
+        name: "Kofeinia",
+        street: "Khreshchatyk",
+        location: { latitude: 50.4475, longitude: 30.5225 },
+      },
+    ]);
+    const [request] = google.sent;
+    expect(request?.url).toBe("https://places.googleapis.com/v1/places:searchText");
+    expect(request?.method).toBe("POST");
+    expect(request?.headers.get("X-Goog-FieldMask")).toBe(
+      "places.id,places.displayName,places.location,places.addressComponents",
+    );
+    expect(request?.body).toEqual({
+      textQuery: "Kofeinia",
+      pageSize: 5,
+      languageCode: "uk",
+      locationBias: {
+        circle: { center: { latitude: 50.45, longitude: 30.52 }, radius: 5000 },
+      },
+    });
+  });
+
+  it("searches by name alone when no location is given", async () => {
+    const google = fakeGoogle({});
+    const places = createGooglePlaces("maps-key", { fetchPage: google.fetchPage });
+
+    const found = await places.byName({ query: "Lokál, Prague", languageCode: null });
+
+    expect(found).toEqual([]);
+    expect(google.sent[0]?.body).toEqual({ textQuery: "Lokál, Prague", pageSize: 5 });
+  });
+
   it("finds nothing when Google answers without places", async () => {
     const google = fakeGoogle({});
     const places = createGooglePlaces("maps-key", { fetchPage: google.fetchPage });

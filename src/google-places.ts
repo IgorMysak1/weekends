@@ -9,6 +9,8 @@ import {
 
 const BASE_URL = "https://places.googleapis.com/v1";
 const MAX_RESULTS = 20;
+const MAX_NAME_RESULTS = 5;
+const NAME_BIAS_RADIUS_METERS = 5000;
 const NEARBY_FIELDS = ["id", "displayName", "location", "addressComponents"];
 const DETAIL_FIELDS = [
   "id",
@@ -89,8 +91,32 @@ export function createGooglePlaces(
           }),
         },
       );
-      const found = isRecord(body) && Array.isArray(body.places) ? body.places : [];
-      return (found as GooglePlace[]).flatMap(nearbyPlace);
+      return foundPlaces(body);
+    },
+    async byName({ query, near, languageCode }) {
+      const body = await call(
+        `${BASE_URL}/places:searchText`,
+        NEARBY_FIELDS.map((field) => `places.${field}`),
+        {
+          method: "POST",
+          body: JSON.stringify({
+            textQuery: query,
+            pageSize: MAX_NAME_RESULTS,
+            ...(languageCode ? { languageCode: language(languageCode) } : {}),
+            ...(near
+              ? {
+                  locationBias: {
+                    circle: {
+                      center: { latitude: near.latitude, longitude: near.longitude },
+                      radius: NAME_BIAS_RADIUS_METERS,
+                    },
+                  },
+                }
+              : {}),
+          }),
+        },
+      );
+      return foundPlaces(body);
     },
     async details(placeId, languageCode) {
       const query = languageCode ? `?languageCode=${language(languageCode)}` : "";
@@ -118,6 +144,11 @@ function googleError(response: Response, body: unknown): Error {
       ? body.error.message
       : response.statusText;
   return new Error(`Google Places answered ${response.status}: ${message}`);
+}
+
+function foundPlaces(body: unknown): NearbyPlace[] {
+  const found = isRecord(body) && Array.isArray(body.places) ? body.places : [];
+  return (found as GooglePlace[]).flatMap(nearbyPlace);
 }
 
 function nearbyPlace(place: GooglePlace): NearbyPlace[] {

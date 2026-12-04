@@ -1,7 +1,14 @@
-import type { NearbyPlace, NearbySearch, PlaceDetails, PlacesClient } from "../src/places.js";
+import type {
+  NameSearch,
+  NearbyPlace,
+  NearbySearch,
+  PlaceDetails,
+  PlacesClient,
+} from "../src/places.js";
 
 export type FakePlaces = PlacesClient & {
   searches: NearbySearch[];
+  nameSearches: NameSearch[];
   detailRequests: string[];
   photoRequests: string[];
   photoSizes: number[];
@@ -9,28 +16,37 @@ export type FakePlaces = PlacesClient & {
 
 export function fakePlaces({
   nearby = {},
+  named = {},
   details = {},
   failing = false,
   images = {},
 }: {
   nearby?: Record<number, NearbyPlace[]>;
+  named?: Record<string, NearbyPlace[]>;
   details?: Record<string, PlaceDetails>;
   failing?: boolean;
   images?: Record<string, Uint8Array>;
 } = {}): FakePlaces {
   const searches: NearbySearch[] = [];
+  const nameSearches: NameSearch[] = [];
   const detailRequests: string[] = [];
   const photoRequests: string[] = [];
   const photoSizes: number[] = [];
   return {
     photoSizes,
     searches,
+    nameSearches,
     detailRequests,
     photoRequests,
     async nearby(search) {
       searches.push(search);
       if (failing) throw new Error("Google Places is down");
       return nearby[search.radiusMeters] ?? [];
+    },
+    async byName(search) {
+      nameSearches.push(search);
+      if (failing) throw new Error("Google Places is down");
+      return named[search.query] ?? [];
     },
     async details(placeId) {
       detailRequests.push(placeId);
