@@ -49,8 +49,6 @@ import {
 } from "./place-menu-links.js";
 import { findPlaceMenu, sentMenuSource } from "./place-menu-search.js";
 import {
-  areaAround,
-  areaFrom,
   closedPlaceKeyboard,
   FIND_MENU_DATA,
   nothingFound,
@@ -58,12 +56,15 @@ import {
   PLACE_DATA,
   MORE_PLACES_DATA,
   morePlaces,
+  NEXT_PLACES_DATA,
   PLACES_DATA,
   placeCard,
   placeList,
   type SearchArea,
+  ringFrom,
   searchArea,
-  searchRadius,
+  searchFurther,
+  shownUpTo,
 } from "./place-search.js";
 import type { Coordinates, PlaceDetails, PlacesClient, RememberedMenuSource } from "./places.js";
 import { createPublicFetch } from "./public-fetch.js";
@@ -544,40 +545,48 @@ export function createBot({
     }
     await showMenuPage(context, session, menu, view, Number(page));
   });
-  const rememberedArea = async (context: BotContext, radius: string) => {
+  const rememberedLocation = async (context: BotContext) => {
     const center = lastLocations.get(context.user.id);
-    if (center) return areaFrom(radius, center);
-    await replyHtml(context, messagesFor(context.user.languageCode).places.listOutOfDate);
-    return undefined;
+    if (!center) {
+      await replyHtml(context, messagesFor(context.user.languageCode).places.listOutOfDate);
+    }
+    return center;
   };
 
+  bot.callbackQuery(NEXT_PLACES_DATA, async (context) => {
+    await context.answerCallbackQuery();
+    const center = await rememberedLocation(context);
+    if (center) await showFurther(context, center, shownUpTo(context.match[1] ?? ""));
+  });
   bot.callbackQuery(PLACES_DATA, async (context) => {
     await context.answerCallbackQuery();
-    const area = await rememberedArea(context, context.match[1] ?? "");
-    if (area) await showPlaces(context, area);
+    const [, shown = "", radius = ""] = context.match;
+    const center = await rememberedLocation(context);
+    if (center) await showPlaces(context, { center, ...ringFrom(shown, radius) });
   });
   bot.callbackQuery(MORE_PLACES_DATA, async (context) => {
     await context.answerCallbackQuery();
-    const area = await rememberedArea(context, context.match[1] ?? "");
-    if (area) await showPlaces(context, area, morePlaces);
+    const [, shown = "", radius = ""] = context.match;
+    const center = await rememberedLocation(context);
+    if (center) await showPlaces(context, { center, ...ringFrom(shown, radius) }, morePlaces);
   });
   bot.callbackQuery(PLACE_DATA, async (context) => {
     await context.answerCallbackQuery();
-    const [, radius = "", placeId = ""] = context.match;
+    const [, shown = "", radius = "", placeId = ""] = context.match;
     const center = lastLocations.get(context.user.id);
-    const radiusMeters = searchRadius(radius);
+    const ring = ringFrom(shown, radius);
     const languageCode = context.user.languageCode;
     const place = await placeDetails(context, placeId);
     if (!place) return;
     await replyHtml(context, placeCard(place, center, languageCode), {
-      reply_markup: otherPlacesKeyboard(radiusMeters, languageCode),
+      reply_markup: otherPlacesKeyboard(ring, languageCode),
       noLinkPreview: true,
     });
     if (place.openNow === false) {
       await replyHtml(
         context,
         messagesFor(languageCode).places.closedQuestion(escapeHtml(place.name)),
-        { reply_markup: closedPlaceKeyboard(place, radiusMeters, languageCode) },
+        { reply_markup: closedPlaceKeyboard(place, ring, languageCode) },
       );
       return;
     }
@@ -589,7 +598,7 @@ export function createBot({
     const place = await placeDetails(context, context.match[1] ?? "");
     if (place) await findMenuOnline(context, place);
   });
-  bot.callbackQuery(/^(place|places|further|more):/, async (context) => {
+  bot.callbackQuery(/^(place|places|further|more|next):/, async (context) => {
     await context.answerCallbackQuery();
     await replyHtml(context, messagesFor(context.user.languageCode).places.listOutOfDate);
   });
@@ -700,10 +709,30 @@ export function createBot({
     await replyHtml(context, answer.text, { reply_markup: answer.keyboard });
   };
 
+  const showFurther = async (
+    context: BotContext,
+    center: Coordinates,
+    shownUpToMeters: ReturnType<typeof shownUpTo>,
+  ) => {
+    const languageCode = context.user.languageCode;
+    let result;
+    try {
+      result = await searchFurther(places, center, shownUpToMeters, languageCode);
+    } catch (error) {
+      console.error("Place Search failed", error instanceof Error ? error.message : error);
+      await replyHtml(context, messagesFor(languageCode).places.unavailable);
+      return;
+    }
+    const { area, found } = result;
+    const answer =
+      found.length > 0 ? placeList(found, area, languageCode) : nothingFound(area, languageCode);
+    await replyHtml(context, answer.text, { reply_markup: answer.keyboard });
+  };
+
   bot.on("message:location", async (context) => {
     const { latitude, longitude } = context.message.location;
     lastLocations.set(context.user.id, { latitude, longitude });
-    await showPlaces(context, areaAround({ latitude, longitude }));
+    await showFurther(context, { latitude, longitude }, 0);
   });
   bot.on("message", (context) =>
     replyHtml(context, messagesFor(context.user.languageCode).unsupportedMessageHint),

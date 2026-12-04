@@ -9,39 +9,65 @@ import {
   type PlacesClient,
 } from "./places.js";
 
-export const SEARCH_RADII_METERS = [100, 500, 1000] as const;
+const AUTOMATIC_RADII_METERS = [25, 50, 150] as const;
+const WIDER_RADIUS_METERS = 500;
+const SHOWN_UP_TO_METERS = [0, ...AUTOMATIC_RADII_METERS] as const;
+const SEARCH_RADII_METERS = [...AUTOMATIC_RADII_METERS, WIDER_RADIUS_METERS] as const;
 
 export type SearchRadius = (typeof SEARCH_RADII_METERS)[number];
+type ShownUpTo = (typeof SHOWN_UP_TO_METERS)[number];
 
-export type SearchArea = { center: Coordinates; radiusMeters: SearchRadius };
+export type SearchRing = { shownUpToMeters: ShownUpTo; radiusMeters: SearchRadius };
+
+export type SearchArea = SearchRing & { center: Coordinates };
 
 const NEAREST_SHOWN = 5;
 
-const RADIUS_PATTERN = "(100|500|1000)";
+const RING_PATTERN = `(${SHOWN_UP_TO_METERS.join("|")}):(${SEARCH_RADII_METERS.join("|")})`;
 
-export const PLACES_DATA = new RegExp(`^places:${RADIUS_PATTERN}$`);
-export const MORE_PLACES_DATA = new RegExp(`^more:${RADIUS_PATTERN}$`);
-export const PLACE_DATA = new RegExp(String.raw`^place:${RADIUS_PATTERN}:([\w-]+)$`);
+export const PLACES_DATA = new RegExp(`^places:${RING_PATTERN}$`);
+export const MORE_PLACES_DATA = new RegExp(`^more:${RING_PATTERN}$`);
+export const PLACE_DATA = new RegExp(String.raw`^place:${RING_PATTERN}:([\w-]+)$`);
+export const NEXT_PLACES_DATA = new RegExp(`^next:(${SHOWN_UP_TO_METERS.join("|")})$`);
 export const FIND_MENU_DATA = /^find-menu:([\w-]+)$/;
 
 const MAX_CALLBACK_DATA_BYTES = 64;
 
 export type FoundPlace = NearbyPlace & { distanceMeters: number };
 
-export function areaAround({ latitude, longitude }: Coordinates): SearchArea {
-  return { center: { latitude, longitude }, radiusMeters: 100 };
+export function shownUpTo(meters: string): ShownUpTo {
+  return SHOWN_UP_TO_METERS.find((candidate) => String(candidate) === meters) ?? 0;
 }
 
-export function areaFrom(radius: string, center: Coordinates): SearchArea {
-  return { center, radiusMeters: searchRadius(radius) };
+export function ringFrom(shown: string, radius: string): SearchRing {
+  return {
+    shownUpToMeters: shownUpTo(shown),
+    radiusMeters: SEARCH_RADII_METERS.find((candidate) => String(candidate) === radius) ?? 25,
+  };
 }
 
-export function placesData(radiusMeters: SearchRadius): string {
-  return `places:${radiusMeters}`;
+export async function searchFurther(
+  places: PlacesClient,
+  center: Coordinates,
+  shownUpToMeters: ShownUpTo,
+  languageCode: string | null,
+): Promise<{ area: SearchArea; found: FoundPlace[] }> {
+  const radii: readonly SearchRadius[] =
+    shownUpToMeters === AUTOMATIC_RADII_METERS.at(-1)
+      ? [WIDER_RADIUS_METERS]
+      : AUTOMATIC_RADII_METERS.filter((radius) => radius > shownUpToMeters);
+  let area: SearchArea = { center, shownUpToMeters, radiusMeters: radii[0] ?? WIDER_RADIUS_METERS };
+  for (const radiusMeters of radii) {
+    area = { center, shownUpToMeters, radiusMeters };
+    const found = await searchArea(places, area, languageCode);
+    if (found.length > 0) return { area, found };
+  }
+  return { area, found: [] };
 }
 
-export function searchRadius(radius: string): SearchRadius {
-  return SEARCH_RADII_METERS.find((candidate) => String(candidate) === radius) ?? 100;
+function inRing(meters: number, { shownUpToMeters, radiusMeters }: SearchRing): boolean {
+  const beyondShown = shownUpToMeters === 0 || meters > shownUpToMeters;
+  return beyondShown && meters <= radiusMeters;
 }
 
 export async function searchArea(
@@ -56,6 +82,7 @@ export async function searchArea(
   });
   return withoutPinnedPiles(found)
     .map((place) => ({ ...place, distanceMeters: distanceMeters(area.center, place.location) }))
+    .filter((place) => inRing(place.distanceMeters, area))
     .toSorted((first, second) => first.distanceMeters - second.distanceMeters);
 }
 
@@ -78,10 +105,12 @@ export function placeList(
   const messages = messagesFor(languageCode).places;
   const keyboard = placeButtons(found.slice(0, NEAREST_SHOWN), area, languageCode);
   const hidden = found.length - NEAREST_SHOWN;
-  if (hidden > 0) keyboard.text(messages.moreButton(hidden), `more:${areaData(area)}`).row();
-  addWiderButtons(keyboard, area, languageCode);
-  if (area.radiusMeters > 100) {
-    return { text: messages.foundWithin(messages.radius(area.radiusMeters)), keyboard };
+  if (hidden > 0) keyboard.text(messages.moreButton(hidden), `more:${ringData(area)}`).row();
+  if (area.radiusMeters !== WIDER_RADIUS_METERS) {
+    keyboard.text(messages.notHereButton, `next:${area.radiusMeters}`).row();
+  }
+  if (area.shownUpToMeters > 0) {
+    return { text: messages.foundFurther(messages.radius(area.radiusMeters)), keyboard };
   }
   const street = found.find((place) => place.street)?.street;
   return {
@@ -105,66 +134,59 @@ export function morePlaces(
 
 function placeButtons(
   found: FoundPlace[],
-  area: SearchArea,
+  ring: SearchRing,
   languageCode: string | null,
 ): InlineKeyboard {
   const messages = messagesFor(languageCode).places;
   const keyboard = new InlineKeyboard();
   for (const place of found) {
-    const data = `place:${areaData(area)}:${place.id}`;
+    const data = `place:${ringData(ring)}:${place.id}`;
     if (Buffer.byteLength(data) > MAX_CALLBACK_DATA_BYTES) continue;
     keyboard.text(`${place.name} · ${messages.distance(place.distanceMeters)}`, data).row();
   }
   return keyboard;
 }
 
-function addWiderButtons(keyboard: InlineKeyboard, area: SearchArea, languageCode: string | null) {
-  const messages = messagesFor(languageCode).places;
-  for (const radiusMeters of SEARCH_RADII_METERS.filter((radius) => radius > area.radiusMeters)) {
-    keyboard
-      .text(messages.upToButton(messages.radius(radiusMeters)), placesData(radiusMeters))
-      .row();
-  }
-}
-
 export function nothingFound(
-  area: SearchArea,
+  ring: SearchRing,
   languageCode: string | null,
 ): { text: string; keyboard?: InlineKeyboard } {
   const messages = messagesFor(languageCode).places;
-  const text =
-    area.radiusMeters === 100
-      ? messages.nothingNearby
-      : messages.nothingWithin(messages.radius(area.radiusMeters));
-  const keyboard = new InlineKeyboard();
-  addWiderButtons(keyboard, area, languageCode);
-  return keyboard.inline_keyboard.length > 0 ? { text, keyboard } : { text };
+  const radius = messages.radius(ring.radiusMeters);
+  if (ring.radiusMeters === WIDER_RADIUS_METERS) return { text: messages.nothingAtAll(radius) };
+  return {
+    text:
+      ring.shownUpToMeters === 0
+        ? messages.nothingNearby(radius)
+        : messages.nothingNewWithin(radius),
+    keyboard: new InlineKeyboard().text(
+      messages.searchWiderButton(messages.radius(WIDER_RADIUS_METERS)),
+      `next:${ring.radiusMeters}`,
+    ),
+  };
 }
 
-export function otherPlacesKeyboard(
-  radiusMeters: SearchRadius,
-  languageCode: string | null,
-): InlineKeyboard {
+export function otherPlacesKeyboard(ring: SearchRing, languageCode: string | null): InlineKeyboard {
   return new InlineKeyboard().text(
     messagesFor(languageCode).places.otherPlacesButton,
-    placesData(radiusMeters),
+    `places:${ringData(ring)}`,
   );
 }
 
 export function closedPlaceKeyboard(
   place: PlaceDetails,
-  radiusMeters: SearchRadius,
+  ring: SearchRing,
   languageCode: string | null,
 ): InlineKeyboard {
   const messages = messagesFor(languageCode).places;
   return new InlineKeyboard()
     .text(messages.findMenuAnywayButton, `find-menu:${place.id}`)
     .row()
-    .text(messages.otherPlacesButton, placesData(radiusMeters));
+    .text(messages.otherPlacesButton, `places:${ringData(ring)}`);
 }
 
-function areaData({ radiusMeters }: SearchArea): string {
-  return String(radiusMeters);
+function ringData({ shownUpToMeters, radiusMeters }: SearchRing): string {
+  return `${shownUpToMeters}:${radiusMeters}`;
 }
 
 export function placeCard(

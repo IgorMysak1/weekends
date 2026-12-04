@@ -70,12 +70,14 @@ type Translation = {
     hereButton: string;
     foundOnStreet: (street: string) => string;
     foundNearby: string;
-    nothingNearby: string;
-    upToButton: (radius: string) => string;
+    nothingNearby: (radius: string) => string;
+    notHereButton: string;
+    searchWiderButton: (radius: string) => string;
     moreButton: (count: number) => string;
     morePlaces: (radius: string) => string;
-    foundWithin: (radius: string) => string;
-    nothingWithin: (radius: string) => string;
+    foundFurther: (radius: string) => string;
+    nothingNewWithin: (radius: string) => string;
+    nothingAtAll: (radius: string) => string;
     radius: (meters: number) => string;
     otherPlacesButton: string;
     findMenuAnywayButton: string;
@@ -219,14 +221,18 @@ const english: Translation = {
     foundOnStreet: (street) =>
       `📍 You're on <b>${street}</b>. I found these places 👇 Which one are you at?`,
     foundNearby: "📍 I found these places nearby. Which one are you at?",
-    nothingNearby:
-      "🤷 I couldn't find any café, bar or restaurant within 100 m of you. Send me the menu as a link or a photo instead 📸",
-    upToButton: (radius) => `🔎 Up to ${radius}`,
+    nothingNearby: (radius) =>
+      `🤷 I couldn't find any café, bar or restaurant within ${radius} of you. Search wider, or send me the menu as a link or a photo 📸`,
+    notHereButton: "🔎 Not here",
+    searchWiderButton: (radius) => `🔎 Search wider (${radius})`,
     moreButton: (count) => `➕ ${count} more ${count === 1 ? "place" : "places"}`,
     morePlaces: (radius) => `📍 More places within ${radius} 👇`,
-    foundWithin: (radius) => `📍 Within ${radius} I found these places. Which one do you want?`,
-    nothingWithin: (radius) =>
-      `🤷 There's no café, bar or restaurant within ${radius} either. Send me the menu as a link or a photo 📸`,
+    foundFurther: (radius) =>
+      `📍 Within ${radius} I also found these places 👇 Which one are you at?`,
+    nothingNewWithin: (radius) =>
+      `🤷 There's no other café, bar or restaurant within ${radius}. Search wider, or send me the menu as a link or a photo 📸`,
+    nothingAtAll: (radius) =>
+      `🤷 There's no other café, bar or restaurant within ${radius}. Send me the menu as a link or a photo 📸`,
     radius: (meters) => (meters >= 1000 ? `${meters / 1000} km` : `${meters} m`),
     otherPlacesButton: "↩️ Other places",
     listOutOfDate:
@@ -388,15 +394,18 @@ const ukrainian: Translation = {
     foundOnStreet: (street) =>
       `📍 Ти на вулиці <b>${street}</b>. Я знайшов такі заклади 👇 У якому ти?`,
     foundNearby: "📍 Поруч я знайшов такі заклади. У якому ти?",
-    nothingNearby:
-      "🤷 Я не знайшов жодного кафе, бару чи ресторану в межах 100 м від тебе. Надішли мені меню посиланням або фото 📸",
-    upToButton: (radius) => `🔎 До ${radius}`,
+    nothingNearby: (radius) =>
+      `🤷 Я не знайшов жодного кафе, бару чи ресторану в межах ${radius} від тебе. Пошукай далі або надішли мені меню посиланням чи фото 📸`,
+    notHereButton: "🔎 Не тут",
+    searchWiderButton: (radius) => `🔎 Шукати далі (${radius})`,
     moreButton: (count) =>
       `➕ Ще ${count} ${ukrainianPlural(count, "заклад", "заклади", "закладів")}`,
     morePlaces: (radius) => `📍 Інші заклади в межах ${radius} 👇`,
-    foundWithin: (radius) => `📍 У межах ${radius} я знайшов такі заклади. Який тобі потрібен?`,
-    nothingWithin: (radius) =>
-      `🤷 У межах ${radius} теж немає жодного кафе, бару чи ресторану. Надішли мені меню посиланням або фото 📸`,
+    foundFurther: (radius) => `📍 У межах ${radius} я знайшов ще такі заклади 👇 У якому ти?`,
+    nothingNewWithin: (radius) =>
+      `🤷 У межах ${radius} немає інших кафе, барів чи ресторанів. Пошукай далі або надішли мені меню посиланням чи фото 📸`,
+    nothingAtAll: (radius) =>
+      `🤷 У межах ${radius} немає інших кафе, барів чи ресторанів. Надішли мені меню посиланням або фото 📸`,
     radius: (meters) => (meters >= 1000 ? `${meters / 1000} км` : `${meters} м`),
     otherPlacesButton: "↩️ Інші заклади",
     listOutOfDate: "📍 Цей список застарів. Натисни «📍 Я тут» ще раз, і я знову пошукаю поруч.",
