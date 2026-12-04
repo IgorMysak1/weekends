@@ -50,10 +50,10 @@ import {
 } from "./place-menu-links.js";
 import { findPlaceMenu, sentMenuSource } from "./place-menu-search.js";
 import {
-  closedPlaceKeyboard,
   FIND_MENU_DATA,
   nothingFound,
   otherPlacesKeyboard,
+  placeCardKeyboard,
   PLACE_DATA,
   MORE_PLACES_DATA,
   morePlaces,
@@ -599,19 +599,22 @@ export function createBot({
     const languageCode = context.user.languageCode;
     const place = await placeDetails(context, placeId);
     if (!place) return;
-    await replyHtml(context, placeCard(place, center, languageCode), {
-      reply_markup: otherPlacesKeyboard(otherPlacesData, languageCode),
-      noLinkPreview: true,
-    });
     if (place.openNow === false) {
+      await replyHtml(context, placeCard(place, center, languageCode), {
+        reply_markup: otherPlacesKeyboard(otherPlacesData, languageCode),
+        noLinkPreview: true,
+      });
       await replyHtml(
         context,
         messagesFor(languageCode).places.closedQuestion(escapeHtml(place.name)),
-        { reply_markup: closedPlaceKeyboard(place, otherPlacesData, languageCode) },
+        { reply_markup: placeCardKeyboard(place, otherPlacesData, languageCode) },
       );
       return;
     }
-    await findMenuOnline(context, place);
+    await replyHtml(context, placeCard(place, center, languageCode), {
+      reply_markup: placeCardKeyboard(place, otherPlacesData, languageCode),
+      noLinkPreview: true,
+    });
   };
 
   bot.callbackQuery(PLACE_DATA, async (context) => {

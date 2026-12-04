@@ -525,6 +525,20 @@ describe("The I'm here button", () => {
 });
 
 describe("Picking a Place", () => {
+  it("sends only the Place Card, with a button to look for the menu", async () => {
+    await givenAnnsFoodProfile(completeProfile);
+    const { ai, bot } = await louvreBot();
+
+    await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+
+    expect(sentTexts(bot)).toEqual([louvreCard]);
+    expect(buttonData(bot)).toEqual([
+      ["📋 Find the menu", "find-menu:cafe-1"],
+      ["↩️ Other places", `places:${nearHere}`],
+    ]);
+    expect(ai.requests).toEqual([]);
+  });
+
   it("reads nothing until the User taps a Place, even when only one is found", async () => {
     await givenAnnsFoodProfile(completeProfile);
     const { ai, places, bot } = await louvreBot();
@@ -545,6 +559,7 @@ describe("Picking a Place", () => {
     );
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
 
     expect(sentTexts(bot)).toEqual([
@@ -553,10 +568,10 @@ describe("Picking a Place", () => {
     ]);
     const card = bot.calls.find((call) => call.payload.text === louvreCard);
     expect(buttonsOf(card).map((button) => [button.text, button.callback_data])).toEqual([
+      ["📋 Find the menu", "find-menu:cafe-1"],
       ["↩️ Other places", `places:${nearHere}`],
     ]);
     expect(card?.payload.link_preview_options).toEqual({ is_disabled: true });
-    expect(bot.calls.map((call) => call.method)).not.toContain("editMessageReplyMarkup");
     expect(editedTexts(bot)).toEqual([
       '📖 Found the menu on <a href="https://www.cafelouvre.cz/menu">cafelouvre.cz</a>, reading it…',
       louvreSummary,
@@ -689,6 +704,7 @@ describe("Picking a Place", () => {
     });
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
 
     expect(ai.requests[0]?.messages[0]?.content).toEqual(
@@ -712,6 +728,7 @@ describe("Picking a Place", () => {
     });
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
 
     expect(editedTexts(bot)).toEqual([expect.stringContaining("I couldn't find the menu")]);
   });
@@ -721,6 +738,7 @@ describe("Picking a Place", () => {
     const { bot } = await louvreBot(findsNoMenu());
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
 
     expect(sentTexts(bot)).toEqual([
       louvreCard,
@@ -773,6 +791,7 @@ describe("Picking a Place", () => {
     const { bot } = await louvreBot(findsMenu(found));
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
 
     expect(editedTexts(bot)).toEqual([expect.stringContaining("I couldn't find the menu")]);
     expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toBeUndefined();
@@ -808,6 +827,7 @@ describe("Picking a Place", () => {
     const { bot } = await louvreBot(findsMenu(found), readsMenu(louvreMenu), describesItems([]));
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
 
     expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
@@ -833,6 +853,7 @@ describe("Picking a Place", () => {
     );
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
 
     expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
@@ -854,6 +875,7 @@ describe("Picking a Place", () => {
     );
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
 
     expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
@@ -879,6 +901,7 @@ describe("Picking a Place", () => {
     );
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
 
     expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
@@ -901,6 +924,7 @@ describe("Picking a Place", () => {
     );
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
 
     const sessions = await testDatabase().query.menuSessions.findMany({
@@ -932,6 +956,7 @@ describe("Picking a Place", () => {
     const { bot } = await louvreBot(new Error("Claude is down"));
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
 
     expect(editedTexts(bot)).toEqual([
       "😕 Sorry, something went wrong on my side. Please try again.",
@@ -980,6 +1005,7 @@ describe("Picking a Place", () => {
 
     await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
 
     const tables = await testDatabase().execute<{ tablename: string }>(
@@ -1007,6 +1033,7 @@ describe("Place Search during Onboarding", () => {
 
     await bot.sendUpdate(locationUpdate(annsSpot, englishAnn));
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
 
     expect(editedTexts(bot).at(-1)).toMatch(/Got your menu![\s\S]*\n\n.*drink/);
     expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
@@ -1036,8 +1063,10 @@ describe("Remembered menu links", () => {
     );
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishBob));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishBob));
     await bot.settle();
 
     const bobsRequests = ai.requests.slice(3);
@@ -1081,6 +1110,7 @@ describe("Remembered menu links", () => {
     );
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
 
     expect(ai.requests[0]?.messages[0]?.content).toContainEqual({ type: "url", url: oldMenuUrl });
@@ -1110,6 +1140,7 @@ describe("Remembered menu links", () => {
     );
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
 
     const rows = await testDatabase().execute(sql`select * from place_menu_links`);
@@ -1156,6 +1187,7 @@ describe("Menus from photos on Google Maps", () => {
     );
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
 
     expect(places.photoRequests).toEqual(photoNames.slice(0, 10));
@@ -1206,6 +1238,7 @@ describe("Menus from photos on Google Maps", () => {
     const bot = createTestBot({ ai, places });
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
 
     const imageTypes = ai.requests.slice(1, 3).flatMap((request) => {
@@ -1250,6 +1283,7 @@ describe("Menus from photos on Google Maps", () => {
     const bot = createTestBot({ ai, places });
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
 
     const reading = ai.requests[2]?.messages[0]?.content;
@@ -1270,6 +1304,7 @@ describe("Menus from photos on Google Maps", () => {
     const { bot } = louvreWithPhotosBot(findsNoMenu(), picksMenuPhotos([]));
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
 
     expect(editedTexts(bot)).toEqual([
       "📷 Looking for the menu in photos on Google Maps…",
@@ -1290,8 +1325,10 @@ describe("Menus from photos on Google Maps", () => {
     );
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
 
     expect(ai.requests[4]?.webSearch).toBeDefined();
     expect(await findMenuLink(testDatabase(), "cafe-1")).toBeUndefined();
@@ -1308,6 +1345,7 @@ describe("Menus from photos on Google Maps", () => {
       describesItems([]),
     );
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
     await givenAnnsFoodProfile({ spiceLevel: "hot" });
     const session = await findActiveMenuSession(testDatabase(), await annsUserId());
@@ -1343,9 +1381,11 @@ describe("Menu links Users send for a Place", () => {
     );
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.sendUpdate(textUpdate(sentUrl, englishAnn));
     await bot.settle();
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishBob));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishBob));
     await bot.settle();
 
     expect(ai.requests.slice(4).map((request) => request.webSearch)).toEqual([
@@ -1370,6 +1410,7 @@ describe("Menu links Users send for a Place", () => {
     );
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.sendUpdate(textUpdate(sentUrl, englishAnn));
     await bot.settle();
 
@@ -1439,6 +1480,7 @@ describe("Menu links Users send for a Place", () => {
     );
 
     await bot.sendUpdate(buttonTapUpdate(louvreTap, englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.sendUpdate(textUpdate(firstUrl, englishAnn));
     await bot.settle();
     await bot.sendUpdate(textUpdate(secondUrl, englishAnn));
@@ -1601,6 +1643,7 @@ describe("Place Search by name", () => {
     );
 
     await bot.sendUpdate(buttonTapUpdate("named:cafe-1", englishAnn));
+    await bot.sendUpdate(buttonTapUpdate("find-menu:cafe-1", englishAnn));
     await bot.settle();
 
     expect(sentTexts(bot)).toEqual([
@@ -1608,7 +1651,10 @@ describe("Place Search by name", () => {
       "🔎 Looking for the menu of <b>Café Louvre</b> online…",
     ]);
     const card = bot.calls.find((call) => call.payload.text === louvreCard.replace(" · 12 m", ""));
-    expect(buttonsOf(card).map((button) => button.callback_data)).toEqual(["named-places"]);
+    expect(buttonsOf(card).map((button) => button.callback_data)).toEqual([
+      "find-menu:cafe-1",
+      "named-places",
+    ]);
     expect(editedTexts(bot).at(-1)).toBe(louvreSummary);
     expect(await findActiveMenuSession(testDatabase(), await annsUserId())).toMatchObject({
       url: louvreMenuUrl,

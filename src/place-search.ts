@@ -216,14 +216,17 @@ export function otherPlacesKeyboard(
   );
 }
 
-export function closedPlaceKeyboard(
+export function placeCardKeyboard(
   place: PlaceDetails,
   otherPlacesData: string,
   languageCode: string | null,
 ): InlineKeyboard {
   const messages = messagesFor(languageCode).places;
   return new InlineKeyboard()
-    .text(messages.findMenuAnywayButton, `find-menu:${place.id}`)
+    .text(
+      place.openNow === false ? messages.findMenuAnywayButton : messages.findMenuButton,
+      `find-menu:${place.id}`,
+    )
     .row()
     .text(messages.otherPlacesButton, otherPlacesData);
 }

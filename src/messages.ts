@@ -81,6 +81,7 @@ type Translation = {
     radius: (meters: number) => string;
     otherPlacesButton: string;
     findMenuAnywayButton: string;
+    findMenuButton: string;
     closedQuestion: (name: string) => string;
     listOutOfDate: string;
     unavailable: string;
@@ -247,6 +248,7 @@ const english: Translation = {
     listOutOfDate:
       "📍 This list is out of date. Tap “📍 I'm here” again and I'll look around once more.",
     findMenuAnywayButton: "📋 Find the menu anyway",
+    findMenuButton: "📋 Find the menu",
     closedQuestion: (name) =>
       `🔒 <b>${name}</b> is closed now. Should I still look for its menu, or do you want another place?`,
     unavailable:
@@ -424,6 +426,7 @@ const ukrainian: Translation = {
     sayTheName: "✍️ Або просто напиши чи скажи назву закладу й місто.",
     listOutOfDate: "📍 Цей список застарів. Натисни «📍 Я тут» ще раз, і я знову пошукаю поруч.",
     findMenuAnywayButton: "📋 Все одно знайти меню",
+    findMenuButton: "📋 Знайти меню",
     closedQuestion: (name) =>
       `🔒 <b>${name}</b> зараз зачинено. Все одно пошукати меню чи обереш інший заклад?`,
     unavailable:
